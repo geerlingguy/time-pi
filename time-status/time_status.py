@@ -5,6 +5,7 @@ Python 3 stdlib only. See README.md for setup, data sources and security notes.
 """
 
 import base64
+import email.utils
 import hashlib
 import html
 import ipaddress
@@ -43,6 +44,10 @@ GNSS_IDS = range(8)
 GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/global.json")
 GALMON_EVERY = 300  # seconds; the broadcast offsets change every few hours at most
 # Broadcast system time offsets (ns) in galmon.eu's global.json; order matches the galmon table.
+CIRT_URL = os.environ.get("DASH_CIRT_URL", "https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/")
+CIRT_EVERY = 6 * 3600  # seconds; Circular T is published monthly
+CIRT_ROW = re.compile(r"(\d{4})[ -](\d\d)[ -](\d\d)\s+(\d{5})\b")
+CIRT_COLS = {"gps": (18, 26), "glo": (27, 35), "gal": (36, 44), "bds": (45, 53)}  # Section 4, per BIPM cirt_format_v0.3
 GALMON_KEYS = {"gps_utc": "gps-utc-offset-ns", "gst_utc": "gst-utc-offset-ns", "glo_utc": "glonass-utc-offset-ns",
                "bds_utc": "beidou-utc-offset-ns", "gst_gps": "gst-gps-offset-ns", "glo_gps": "glonass-gps-offset-ns"}
 
@@ -52,7 +57,7 @@ SERVO_SRC = {"ts2phc": "phc", "phc2sys": "sys"}
 HOSTNAME_RE = re.compile(r"[A-Za-z0-9.-]{1,64}")
 
 lock = threading.Lock()
-live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}}
+live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None}
 acc = {}  # (minute, src) -> per-minute servo accumulator
 db_lock = threading.Lock()
 cache = {}  # precomputed by refresher()
@@ -161,15 +166,22 @@ def record(src, offset_ns, servo_state, freq_ppb, via=None):
             a["freq"] += freq_ppb
 
 
+def fetch(url, limit):
+    """HTTPS GET, capped at limit bytes; returns (body, Last-Modified header)."""
+    if not url.startswith("https://"):
+        raise ValueError(f"not https: {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": "time-status"})
+    with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310
+        return r.read(limit), r.headers.get("Last-Modified")
+
+
 def galmon_reader():
     """Poll galmon.eu for the system time offsets each constellation broadcasts."""
-    if not GALMON_URL.startswith("https://"):
+    if not GALMON_URL:
         return
     while True:
         try:
-            req = urllib.request.Request(GALMON_URL, headers={"User-Agent": "time-status"})
-            with urllib.request.urlopen(req, timeout=10) as r:  # nosec B310
-                m = json.loads(r.read(MAX_LINE))
+            m = json.loads(fetch(GALMON_URL, MAX_LINE)[0])
             vals = {k: finite(m.get(src), -1e6, 1e6) for k, src in GALMON_KEYS.items()} if isinstance(m, dict) else {}
             if any(v is not None for v in vals.values()):
                 now = int(time.time())
@@ -179,6 +191,43 @@ def galmon_reader():
         except (OSError, ValueError, sqlite3.Error) as e:
             log(f"galmon: {e}")
         time.sleep(GALMON_EVERY)
+
+
+def parse_cirt(text):
+    """Last day in Circular T Section 4: (MJD, {system: UTC - bUTC_GNSS in ns})."""
+    last, inside = None, False
+    for line in text.splitlines():
+        if line.startswith("4 -"):
+            inside = True
+        elif inside and re.match(r"\d+ -", line):
+            break
+        elif inside and (m := CIRT_ROW.match(line)):
+            last = (int(m[4]), {k: finite(line[a:b].strip(), -1e6, 1e6) for k, (a, b) in CIRT_COLS.items()})
+    return last
+
+
+def cirt_reader():
+    """Check BIPM for a new Circular T and keep its latest UTC - bUTC_GNSS values."""
+    if not CIRT_URL:
+        return
+    while True:
+        try:
+            have = db_exec("SELECT MAX(issue) FROM cirt")[0][0] or 0
+            issue = max(map(int, re.findall(rb"cirt\.(\d{1,4})\b", fetch(CIRT_URL, 1 << 20)[0])), default=0)
+            if issue > have:
+                body, modified = fetch(f"{CIRT_URL}cirt.{issue}", 1 << 22)
+                if row := parse_cirt(body.decode("latin-1")):
+                    published = email.utils.parsedate_to_datetime(modified).timestamp() if modified else time.time()
+                    db_exec("INSERT OR REPLACE INTO cirt VALUES (?,?,?,?,?,?,?)",
+                            (issue, int(published), row[0], *(row[1][k] for k in CIRT_COLS)))
+                else:
+                    log(f"circular t {issue}: no Section 4 rows")
+            rows = db_exec("SELECT issue, published, mjd, gps, glo, gal, bds FROM cirt ORDER BY issue DESC LIMIT 1")
+            with lock:
+                live["cirt"] = dict(zip(("issue", "published", "mjd", *CIRT_COLS), rows[0])) if rows else None
+        except (OSError, ValueError, TypeError, sqlite3.Error) as e:
+            log(f"circular t: {e}")
+        time.sleep(CIRT_EVERY)
 
 
 def chronyc(*args):
@@ -269,6 +318,8 @@ CREATE TABLE IF NOT EXISTS peers (ts INTEGER, name TEXT, offset REAL);
 CREATE INDEX IF NOT EXISTS peers_ts ON peers (ts);
 CREATE TABLE IF NOT EXISTS galmon (  -- broadcast system time offsets in ns, from galmon.eu
   ts INTEGER PRIMARY KEY, gps_utc REAL, gst_utc REAL, glo_utc REAL, bds_utc REAL, gst_gps REAL, glo_gps REAL);
+CREATE TABLE IF NOT EXISTS cirt (  -- last day of each BIPM Circular T's Section 4: UTC - bUTC_GNSS in ns
+  issue INTEGER PRIMARY KEY, published INTEGER, mjd INTEGER, gps REAL, glo REAL, gal REAL, bds REAL);
 """
 
 
@@ -491,7 +542,8 @@ def api_status():
         status = ("warn", "Holdover")
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
-            "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "now": time.time()}
+            "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "cirt": live["cirt"],
+            "now": time.time()}
 
 
 def api_history(span):
@@ -617,7 +669,7 @@ def main():
     state["db"] = sqlite3.connect(DB_PATH, check_same_thread=False)
     state["db"].execute("PRAGMA journal_mode=WAL")
     state["db"].executescript(SCHEMA)
-    for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher, galmon_reader):
+    for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher, galmon_reader, cirt_reader):
         threading.Thread(target=fn, daemon=True).start()
     server = Server((BIND, PORT), Handler)
     log(f"time-status on {BIND or '*'}:{PORT}, db {DB_PATH}")
