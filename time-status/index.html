@@ -180,7 +180,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <p class="muted small" id="gnss-sub"></p>
   <div class="chart">
     <div class="head"><h3>Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
-    <div class="muted small">Each GNSS system's time vs its own UTC realization (UTC(<i>k</i>)), as decoded by the Galmon GNSS monitoring network.</div>
+    <div class="muted small">Each GNSS system's time vs its own UTC realization (UTC(<i>k</i>)), as decoded by the Galmon GNSS monitoring network (median across each constellation's satellites).</div>
     <div class="plot" id="plot-galmon"></div>
     <details>
       <summary>GNSS sources</summary>
@@ -526,7 +526,7 @@ function renderHistory() {
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
   plot($("plot-peers"), peers, h.since, h.now);
   legend("legend-peers", peers);
-  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900), step: true}));  // broadcast values hold until the next upload
+  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 2700), step: true}));  // broadcast values hold until the next upload
   plot($("plot-galmon"), galmon, h.since, h.now);
   legend("legend-galmon", galmon);
 }
