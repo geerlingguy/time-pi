@@ -132,7 +132,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
 
   <div class="bar">
     <h2>Offset history</h2>
-    <div class="range" id="range" role="group" aria-label="History range">
+    <div class="range" role="group" aria-label="History range">
       <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
@@ -152,7 +152,12 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
     </details>
   </div>
 
-  <h2>Stability</h2>
+  <div class="bar">
+    <h2>Stability</h2>
+    <div class="range" role="group" aria-label="History range">
+      <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+    </div>
+  </div>
   <div class="scroll"><table id="stats"></table></div>
   <div class="days" id="days"></div>
   <div class="days-legend muted small">
@@ -165,7 +170,12 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
     <div class="plot" id="plot-adev"></div>
   </div>
 
-  <h2>Satellites</h2>
+  <div class="bar">
+    <h2>Satellites</h2>
+    <div class="range" role="group" aria-label="History range">
+      <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+    </div>
+  </div>
   <div class="scroll"><table id="constellations"></table></div>
   <p class="muted small" id="gnss-sub"></p>
   <div class="chart">
@@ -557,10 +567,11 @@ for (const ev of ["pointerover", "focusin"])
   document.addEventListener(ev, e => { const t = e.target.closest?.("[data-tip]"); t ? showHint(t) : ev === "pointerover" && hideHint(); });
 document.addEventListener("focusout", hideHint);
 addEventListener("scroll", hideHint, {passive: true});
-$("range").addEventListener("click", e => {
+// All range pickers share one setting.
+for (const r of document.querySelectorAll(".range")) r.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   range = b.dataset.r;
-  for (const x of $("range").children) x.setAttribute("aria-pressed", x === b);
+  for (const x of document.querySelectorAll(".range button")) x.setAttribute("aria-pressed", x.dataset.r === range);
   loadHistory();
 });
 let resizeTimer;
