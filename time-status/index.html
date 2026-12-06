@@ -191,6 +191,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
 const $ = id => document.getElementById(id);
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const GNSS = {0: "GPS", 1: "SBAS", 2: "Galileo", 3: "BeiDou", 4: "IMES", 5: "QZSS", 6: "GLONASS", 7: "NavIC"};
+const GNSS_ORDER = [0, 2, 6, 3, 5, 1, 7, 4];  // GPS, Galileo, GLONASS, BeiDou, then regional/augmentation
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
 const GALMON = [["GPS", 0, "gps_utc", null, "gps"], ["Galileo", 2, "gst_utc", "gst_gps", "gal"], ["GLONASS", 6, "glo_utc", "glo_gps", "glo"], ["BeiDou", 3, "bds_utc", null, "bds"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
@@ -341,7 +342,7 @@ function renderConstellations(s) {
     if (sat.u) b.used++;
   }
   const rows = [row(["Constellation", tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip("Mean C/N₀", HELP.cnoCol)], true)];
-  for (const g of Object.keys(by).sort((a, b) => by[b].used - by[a].used || a - b)) {
+  for (const g of Object.keys(by).map(Number).sort((a, b) => GNSS_ORDER.indexOf(a) - GNSS_ORDER.indexOf(b))) {
     const b = by[g];
     rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[g] ?? "--muted"})`}), GNSS[g] ?? "Other"),
                    numCell(b.used), numCell(b.seen), numCell(b.seen ? (b.ss / b.seen).toFixed(1) + " dB-Hz" : "—")]));
