@@ -12,6 +12,7 @@ Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLi
 | System clock vs PHC offset | `phc2sys` log lines (needs `phc2sys_logging_level: 6`), or chrony's PHC refclock (`chronyc sources`, every 15 s) when `chrony_discipline_clock: true` |
 | Fix, satellites, C/N₀, DOP, GPS−UTC | `gpsd` JSON on `localhost:2947` |
 | Constellation time offsets (GPS, Galileo, GLONASS, BeiDou vs UTC; Galileo and GLONASS vs GPS) | Broadcast values from [Galmon](https://galmon.eu)'s `global.json`, polled every 5 minutes |
+| UTC minus each GNSS's broadcast UTC, after the fact | The last day in Section 4 of the latest [BIPM Circular T](https://www.bipm.org/en/time-ftp/circular-t) (monthly), checked every 6 hours |
 | Stratum, reference, other NTP servers | `chronyc -h 127.0.0.1` `tracking`, `sources`, `sourcestats` (unprivileged UDP monitoring port); servers configured by hostname show that name (`chronyc -N`), pool members show their IP |
 
 The footer dots show whether each data source (gpsd, chrony, ts2phc, and phc2sys if it logs offsets) has reported in the last 10 seconds.
@@ -48,6 +49,7 @@ Environment variables (set in the systemd unit):
   - `DASH_TITLE` / `DASH_SUBTITLE`: page heading and tagline
   - `DASH_RETENTION`: days of history to keep (default `90`)
   - `DASH_GALMON_URL`: Galmon JSON to poll for constellation time offsets (default `https://galmon.eu/global.json`; set to an empty string to disable)
+  - `DASH_CIRT_URL`: BIPM directory to check for new Circular T issues (default `https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/`; set to an empty string to disable)
   - `DASH_DB`: SQLite path (default `/var/lib/time-status/time-status.db`)
 
 To show a block of text below the stats (e.g. NTP client instructions), put an HTML snippet in `info.html` next to `time_status.py` (the `time_status_info` playbook variable), and restart the service. Scripts and styles in it are blocked by the page's CSP.
@@ -62,7 +64,7 @@ The page is meant to face the internet, so it exposes as little as possible:
   - **Least privilege:** runs as a throwaway `DynamicUser` in a sandboxed unit (`ProtectClock`, `ProtectSystem=strict`, syscall filter, etc.) with only the `systemd-journal` group, for ts2phc/phc2sys offsets. Check with `systemd-analyze security time-status`.
   - **DoS limits:** at most 32 concurrent connections, a 10 s socket timeout, single-flight 30 s caching of DB queries, and `CPUQuota`/`MemoryMax`/`Nice` so a flood can't starve the time daemons. A CDN or reverse proxy in front is still a good idea.
   - **Browser:** strict `Content-Security-Policy` (hash-pinned inline script/style, `connect-src 'self'`, no framing); all API strings are inserted with `textContent`.
-  - **Outbound requests:** the only one is the Galmon poll (HTTPS, fixed URL, 10 s timeout); its response is size-capped and only six numeric fields are kept.
+  - **Outbound requests:** only the Galmon poll and the BIPM Circular T check (HTTPS, fixed URLs, 30 s timeout); responses are size-capped and only numeric offset fields are kept.
   - **Untrusted input:** gpsd JSON is size-capped and type-checked; chronyc and journal fields are length-capped and parsed as numbers before use.
 
 CI runs `pylint`, `bandit` and an HTTP smoke test on the script.

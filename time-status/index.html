@@ -170,13 +170,13 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <p class="muted small" id="gnss-sub"></p>
   <div class="chart">
     <div class="head"><h3>Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
-    <div class="muted small">Each GNSS system's time vs UTC (leap seconds aside), as broadcast by the satellites and decoded by the Galmon network. Covers the range picked under Offset history.</div>
+    <div class="muted small">Each GNSS system's time vs its own UTC realization (UTC(<i>k</i>)), as decoded by the Galmon GNSS monitoring network.</div>
     <div class="plot" id="plot-galmon"></div>
     <details>
       <summary>GNSS sources</summary>
       <div class="scroll"><table id="galmon"></table></div>
     </details>
-    <p class="muted small"><span id="galmon-sub"></span>Source: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a></p>
+    <p class="muted small"><span id="galmon-sub"></span><br>Sources: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a>, <a href="https://www.bipm.org/en/time-ftp/circular-t">BIPM Circular T</a></p>
   </div>
 
   <footer>
@@ -192,7 +192,7 @@ const $ = id => document.getElementById(id);
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const GNSS = {0: "GPS", 1: "SBAS", 2: "Galileo", 3: "BeiDou", 4: "IMES", 5: "QZSS", 6: "GLONASS", 7: "NavIC"};
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
-const GALMON = [["GPS", 0, "gps_utc"], ["Galileo", 2, "gst_utc", "gst_gps"], ["GLONASS", 6, "glo_utc", "glo_gps"], ["BeiDou", 3, "bds_utc"]];
+const GALMON = [["GPS", 0, "gps_utc", null, "gps"], ["Galileo", 2, "gst_utc", "gst_gps", "gal"], ["GLONASS", 6, "glo_utc", "glo_gps", "glo"], ["BeiDou", 3, "bds_utc", null, "bds"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
 const HELP = {
   phc: "How far the network card's clock (PHC) is from the GPS once-a-second pulse (PPS), as its own servo sees it. Closer to 0 is better, but it leaves out antenna, cable and receiver delays, so true error vs UTC is larger.",
@@ -227,7 +227,8 @@ const HELP = {
   peerOff: "How far this clock is from that server. Positive means this clock is ahead.",
   err: "chrony's uncertainty for that offset, mostly from network delay.",
   peerSd: "How noisy that server's measurements are. Lower is steadier.",
-  sysUtc: "How far that system's time is from UTC, as the system itself broadcasts. Each is steered to UTC from a different lab, so they disagree by a few ns.",
+  sysUtc: "How far that system's time is from its own UTC realization, UTC(k), as the system broadcasts. Each uses a different lab's UTC, so they disagree by a few ns.",
+  cirt: "True UTC minus the UTC this system broadcasts, worked out after the fact by BIPM from the world's time labs. From the latest monthly Circular T, which covers the month before.",
   sysGps: "How far that system's time is from GPS time, as broadcast. Receivers use this to mix constellations in one fix.",
 };
 const peerSlot = {};  // name -> fixed color slot for this page session
@@ -355,13 +356,17 @@ function renderConstellations(s) {
 }
 
 function renderGalmon(s) {
-  const g = s.galmon, ns = v => v == null ? "—" : si(v * 1e-9, true);
-  const rows = [row(["System", tip("vs UTC", HELP.sysUtc), tip("vs GPS", HELP.sysGps)], true)];
-  if (g) for (const [name, c, utc, gps] of GALMON)
-    rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[c]})`}), name), numCell(ns(g[utc])), numCell(gps ? ns(g[gps]) : "—")]));
-  else rows.push(row([el("td", {colspan: 3, class: "muted"}, "No recent data from galmon.eu")]));
+  const g = s.galmon, ct = s.cirt, ns = v => v == null ? "—" : si(v * 1e-9, true);
+  const ctDay = ct ? new Date((ct.mjd - 40587) * 864e5).toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : null;
+  const rows = [row(["System", tip("vs UTC(k)", HELP.sysUtc), tip("vs GPS", HELP.sysGps),
+                     tip("Prior Circular T", ct ? `${HELP.cirt} Circular T ${ct.issue}, values for ${ctDay}.` : HELP.cirt)], true)];
+  if (g || ct) for (const [name, c, utc, gps, bipm] of GALMON)
+    rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[c]})`}), name),
+                   numCell(ns(g?.[utc])), numCell(gps ? ns(g?.[gps]) : "—"), numCell(ns(ct?.[bipm]))]));
+  else rows.push(row([el("td", {colspan: 4, class: "muted"}, "No recent data from galmon.eu or BIPM")]));
   $("galmon").replaceChildren(...rows);
-  $("galmon-sub").textContent = g ? `Updated ${dur(s.now - g.ts)} ago · ` : "";
+  const parts = [g && `GNSS offsets last updated ${dur(s.now - g.ts)} ago`, ct && `Circular T last updated ${dur(s.now - ct.published)} ago`].filter(Boolean);
+  $("galmon-sub").textContent = (parts.length ? parts.join(", ") + ". " : "") + "BeiDou's offset always shows as 0 ns in Galmon's data.";
 }
 
 // --- NTP sources ---
