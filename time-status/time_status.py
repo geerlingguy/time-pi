@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -39,6 +40,11 @@ MAX_SATS = 256
 WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 HISTORY_QUERIES = {f"range={k}": v for k, v in WINDOWS.items()}
 GNSS_IDS = range(8)
+GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/global.json")
+GALMON_EVERY = 300  # seconds; the broadcast offsets change every few hours at most
+# Broadcast system time offsets (ns) in galmon.eu's global.json; order matches the galmon table.
+GALMON_KEYS = {"gps_utc": "gps-utc-offset-ns", "gst_utc": "gst-utc-offset-ns", "glo_utc": "glonass-utc-offset-ns",
+               "bds_utc": "beidou-utc-offset-ns", "gst_gps": "gst-gps-offset-ns", "glo_gps": "glonass-gps-offset-ns"}
 
 # linuxptp servo lines, e.g. "/dev/ptp0 offset -3 s2 freq +1234" or "CLOCK_REALTIME phc offset 5 s2 freq -12 delay 456".
 OFFSET_RE = re.compile(r"offset\s+(-?\d{1,12})\s+s([0-2])\s+freq\s+([+-]?\d{1,12})")
@@ -46,7 +52,7 @@ SERVO_SRC = {"ts2phc": "phc", "phc2sys": "sys"}
 HOSTNAME_RE = re.compile(r"[A-Za-z0-9.-]{1,64}")
 
 lock = threading.Lock()
-live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}}
+live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}}
 acc = {}  # (minute, src) -> per-minute servo accumulator
 db_lock = threading.Lock()
 cache = {}  # precomputed by refresher()
@@ -155,6 +161,26 @@ def record(src, offset_ns, servo_state, freq_ppb, via=None):
             a["freq"] += freq_ppb
 
 
+def galmon_reader():
+    """Poll galmon.eu for the system time offsets each constellation broadcasts."""
+    if not GALMON_URL.startswith("https://"):
+        return
+    while True:
+        try:
+            req = urllib.request.Request(GALMON_URL, headers={"User-Agent": "time-status"})
+            with urllib.request.urlopen(req, timeout=10) as r:  # nosec B310
+                m = json.loads(r.read(MAX_LINE))
+            vals = {k: finite(m.get(src), -1e6, 1e6) for k, src in GALMON_KEYS.items()} if isinstance(m, dict) else {}
+            if any(v is not None for v in vals.values()):
+                now = int(time.time())
+                with lock:
+                    live["galmon"] = {**vals, "ts": now}
+                db_exec("INSERT OR REPLACE INTO galmon VALUES (?,?,?,?,?,?,?)", (now, *vals.values()))
+        except (OSError, ValueError, sqlite3.Error) as e:
+            log(f"galmon: {e}")
+        time.sleep(GALMON_EVERY)
+
+
 def chronyc(*args):
     """Unprivileged chronyc over UDP to localhost (monitoring commands only, no admin socket)."""
     out = subprocess.run(["chronyc", "-h", "127.0.0.1", "-c", *args], capture_output=True, text=True,
@@ -241,6 +267,8 @@ CREATE TABLE IF NOT EXISTS minutes (
   ts INTEGER PRIMARY KEY, locked INTEGER, used INTEGER, seen INTEGER, fix INTEGER, temp REAL);
 CREATE TABLE IF NOT EXISTS peers (ts INTEGER, name TEXT, offset REAL);
 CREATE INDEX IF NOT EXISTS peers_ts ON peers (ts);
+CREATE TABLE IF NOT EXISTS galmon (  -- broadcast system time offsets in ns, from galmon.eu
+  ts INTEGER PRIMARY KEY, gps_utc REAL, gst_utc REAL, glo_utc REAL, bds_utc REAL, gst_gps REAL, glo_gps REAL);
 """
 
 
@@ -326,6 +354,7 @@ def prune(cutoff):
     db_exec("DELETE FROM offsets WHERE ts < ?", (cutoff,))
     db_exec("DELETE FROM minutes WHERE ts < ?", (cutoff,))
     db_exec("DELETE FROM peers WHERE ts < ?", (cutoff,))
+    db_exec("DELETE FROM galmon WHERE ts < ?", (cutoff,))
 
 
 def adev_worker():
@@ -439,6 +468,7 @@ def api_status():
         sats = [{"g": s["g"], "ss": s["ss"], "u": s["u"]} for s in live["sats"]] if gnss["seen"] or gnss["used"] else []
         chrony, peers, adev = live["chrony"], live["peers"], live["adev"]
         gnss_age = now - live["gnss"].get("ts", 0)
+        galmon = live["galmon"] if now - live["galmon"].get("ts", 0) < 3 * GALMON_EVERY else None
     names = display_names(peers)
     peers = [{**{k: v for k, v in p.items() if k not in ("lastrx", "addr")}, "name": names[p["name"]]} for p in peers]
     phc = servo.get("phc")
@@ -461,14 +491,14 @@ def api_status():
         status = ("warn", "Holdover")
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
-            "stats": cached("stats", window_stats), "adev": adev, "now": time.time()}
+            "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "now": time.time()}
 
 
 def api_history(span):
     now = int(time.time())
     step = max(60, span // 300 // 60 * 60)
     since = now - span
-    out = {"step": step, "since": since, "now": now, "servo": {}, "peers": {}}
+    out = {"step": step, "since": since, "now": now, "servo": {}, "peers": {}, "galmon": {}}
     for src in ("phc", "sys"):
         rows = db_exec("SELECT ts/?*? AS b, SUM(n), SUM(sum), MIN(min), MAX(max) FROM offsets "
                        "WHERE src=? AND ts>=? AND n>0 GROUP BY b ORDER BY b", (step, step, src, since))
@@ -480,6 +510,10 @@ def api_history(span):
         rows = db_exec("SELECT ts/?*? AS b, AVG(offset) FROM peers WHERE name=? AND ts>=? GROUP BY b ORDER BY b",
                        (step, step, name, since))
         out["peers"][shown] = [list(r) for r in rows]
+    rows = db_exec("SELECT ts/?*? AS b, AVG(gps_utc), AVG(gst_utc), AVG(glo_utc), AVG(bds_utc), AVG(gst_gps), "
+                   "AVG(glo_gps) FROM galmon WHERE ts>=? GROUP BY b ORDER BY b", (step, step, since))
+    for i, k in enumerate(GALMON_KEYS, 1):
+        out["galmon"][k] = [[r[0], r[i] * 1e-9] for r in rows if r[i] is not None]
     return out
 
 
@@ -583,7 +617,7 @@ def main():
     state["db"] = sqlite3.connect(DB_PATH, check_same_thread=False)
     state["db"].execute("PRAGMA journal_mode=WAL")
     state["db"].executescript(SCHEMA)
-    for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher):
+    for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher, galmon_reader):
         threading.Thread(target=fn, daemon=True).start()
     server = Server((BIND, PORT), Handler)
     log(f"time-status on {BIND or '*'}:{PORT}, db {DB_PATH}")

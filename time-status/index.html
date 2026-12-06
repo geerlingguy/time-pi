@@ -168,6 +168,13 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <h2>Satellites</h2>
   <div class="scroll"><table id="constellations"></table></div>
   <p class="muted small" id="gnss-sub"></p>
+  <div class="chart">
+    <div class="head"><h3>Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
+    <div class="muted small">Each GNSS system's time vs UTC (leap seconds aside), as broadcast by the satellites and decoded by the Galmon network. Covers the range picked under Offset history.</div>
+    <div class="plot" id="plot-galmon"></div>
+    <div class="scroll"><table id="galmon"></table></div>
+    <p class="muted small"><span id="galmon-sub"></span>Source: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a></p>
+  </div>
 
   <footer>
     <div class="services" id="services"></div>
@@ -182,6 +189,7 @@ const $ = id => document.getElementById(id);
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const GNSS = {0: "GPS", 1: "SBAS", 2: "Galileo", 3: "BeiDou", 4: "IMES", 5: "QZSS", 6: "GLONASS", 7: "NavIC"};
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
+const GALMON = [["GPS", 0, "gps_utc"], ["Galileo", 2, "gst_utc", "gst_gps"], ["GLONASS", 6, "glo_utc", "glo_gps"], ["BeiDou", 3, "bds_utc"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
 const HELP = {
   phc: "How far the network card's clock (PHC) is from the GPS once-a-second pulse (PPS), as its own servo sees it. Closer to 0 is better, but it leaves out antenna, cable and receiver delays, so true error vs UTC is larger.",
@@ -216,6 +224,8 @@ const HELP = {
   peerOff: "How far this clock is from that server. Positive means this clock is ahead.",
   err: "chrony's uncertainty for that offset, mostly from network delay.",
   peerSd: "How noisy that server's measurements are. Lower is steadier.",
+  sysUtc: "How far that system's time is from UTC, as the system itself broadcasts. Each is steered to UTC from a different lab, so they disagree by a few ns.",
+  sysGps: "How far that system's time is from GPS time, as broadcast. Receivers use this to mix constellations in one fix.",
 };
 const peerSlot = {};  // name -> fixed color slot for this page session
 let range = "24h", status = null, history = null, clockOffset = 0, bestRtt = Infinity;
@@ -339,6 +349,16 @@ function renderConstellations(s) {
   if (g.tdop != null) parts.push(`TDOP ${g.tdop.toFixed(2)}`);
   if (g.leap != null) parts.push(`GPS−UTC ${g.leap} s`);
   $("gnss-sub").textContent = parts.join(" · ");
+}
+
+function renderGalmon(s) {
+  const g = s.galmon, ns = v => v == null ? "—" : si(v * 1e-9, true);
+  const rows = [row(["System", tip("vs UTC", HELP.sysUtc), tip("vs GPS", HELP.sysGps)], true)];
+  if (g) for (const [name, c, utc, gps] of GALMON)
+    rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[c]})`}), name), numCell(ns(g[utc])), numCell(gps ? ns(g[gps]) : "—")]));
+  else rows.push(row([el("td", {colspan: 3, class: "muted"}, "No recent data from galmon.eu")]));
+  $("galmon").replaceChildren(...rows);
+  $("galmon-sub").textContent = g ? `Updated ${dur(s.now - g.ts)} ago · ` : "";
 }
 
 // --- NTP sources ---
@@ -487,6 +507,9 @@ function renderHistory() {
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
   plot($("plot-peers"), peers, h.since, h.now);
   legend("legend-peers", peers);
+  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900)}));
+  plot($("plot-galmon"), galmon, h.since, h.now);
+  legend("legend-galmon", galmon);
 }
 
 // --- data ---
@@ -499,7 +522,7 @@ async function loadStatus() {
     status = s;
     $("status").className = "pill " + s.status;
     $("status-text").textContent = s.status_text;
-    renderTiles(s); renderStats(s.stats); renderAdev(); renderConstellations(s); renderPeers(s.peers); renderFooter(s);
+    renderTiles(s); renderStats(s.stats); renderAdev(); renderConstellations(s); renderGalmon(s); renderPeers(s.peers); renderFooter(s);
   } catch (e) {
     $("status").className = "pill bad";
     $("status-text").textContent = "Status unavailable";
