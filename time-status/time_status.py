@@ -15,11 +15,13 @@ import os
 import re
 import socket
 import sqlite3
+import statistics
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -41,15 +43,15 @@ MAX_SATS = 256
 WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 HISTORY_QUERIES = {f"range={k}": v for k, v in WINDOWS.items()}
 GNSS_IDS = range(8)
-GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/global.json")
-GALMON_EVERY = 300  # seconds; the broadcast offsets change every few hours at most
-# Broadcast system time offsets (ns) in galmon.eu's global.json; order matches the galmon table.
+GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/svs.json")
+GALMON_EVERY = 900  # seconds; svs.json is ~420 KB and the broadcast offsets change every few hours at most
 CIRT_URL = os.environ.get("DASH_CIRT_URL", "https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/")
 CIRT_EVERY = 6 * 3600  # seconds; Circular T is published monthly
 CIRT_ROW = re.compile(r"(\d{4})[ -](\d\d)[ -](\d\d)\s+(\d{5})\b")
 CIRT_COLS = {"gps": (18, 26), "glo": (27, 35), "gal": (36, 44), "bds": (45, 53)}  # Section 4, per BIPM cirt_format_v0.3
-GALMON_KEYS = {"gps_utc": "gps-utc-offset-ns", "gst_utc": "gst-utc-offset-ns", "glo_utc": "glonass-utc-offset-ns",
-               "bds_utc": "beidou-utc-offset-ns", "gst_gps": "gst-gps-offset-ns", "glo_gps": "glonass-gps-offset-ns"}
+# Galmon svs.json (gnssid, field) behind each offset; order matches the galmon table.
+GALMON_KEYS = {"gps_utc": (0, "delta-utc"), "gst_utc": (2, "delta-utc"), "glo_utc": (6, "delta-utc"),
+               "bds_utc": (3, "delta-utc"), "gst_gps": (2, "delta-gps"), "glo_gps": (6, "delta-gps")}
 
 # linuxptp servo lines, e.g. "/dev/ptp0 offset -3 s2 freq +1234" or "CLOCK_REALTIME phc offset 5 s2 freq -12 delay 456".
 OFFSET_RE = re.compile(r"offset\s+(-?\d{1,12})\s+s([0-2])\s+freq\s+([+-]?\d{1,12})")
@@ -170,19 +172,39 @@ def fetch(url, limit):
     """HTTPS GET, capped at limit bytes; returns (body, Last-Modified header)."""
     if not url.startswith("https://"):
         raise ValueError(f"not https: {url}")
-    req = urllib.request.Request(url, headers={"User-Agent": "time-status"})
+    req = urllib.request.Request(url, headers={"User-Agent": "time-status", "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310
-        return r.read(limit), r.headers.get("Last-Modified")
+        body = r.read(limit)
+        if r.headers.get("Content-Encoding") == "gzip":
+            d = zlib.decompressobj(31)
+            body = d.decompress(body, limit)
+            if d.unconsumed_tail:
+                raise ValueError(f"over {limit} bytes: {url}")
+        return body, r.headers.get("Last-Modified")
+
+
+def galmon_offsets(svs):
+    """Median of each satellite's broadcast offset (ns), per GALMON_KEYS; drops stale and unhealthy satellites."""
+    seen = {}
+    for sv in svs.values() if isinstance(svs, dict) else ():
+        if not isinstance(sv, dict) or sv.get("healthissue") or finite(sv.get("last-seen-s"), 0, 3600) is None:
+            continue
+        name = str(sv.get("fullName", "")).split("@", maxsplit=1)[0]  # one value per satellite, not per signal
+        for k, (gnss, field) in GALMON_KEYS.items():
+            if sv.get("gnssid") == gnss and isinstance(sv.get(field), str):
+                v = finite(sv[field].split(" ")[0], -1e6, 1e6)
+                if v is not None:
+                    seen.setdefault(k, {}).setdefault(name, v)
+    return {k: statistics.median(seen[k].values()) if k in seen else None for k in GALMON_KEYS}
 
 
 def galmon_reader():
-    """Poll galmon.eu for the system time offsets each constellation broadcasts."""
+    """Poll galmon.eu for the system time offsets each constellation's satellites broadcast."""
     if not GALMON_URL:
         return
     while True:
         try:
-            m = json.loads(fetch(GALMON_URL, MAX_LINE)[0])
-            vals = {k: finite(m.get(src), -1e6, 1e6) for k, src in GALMON_KEYS.items()} if isinstance(m, dict) else {}
+            vals = galmon_offsets(json.loads(fetch(GALMON_URL, 1 << 23)[0]))
             if any(v is not None for v in vals.values()):
                 now = int(time.time())
                 with lock:

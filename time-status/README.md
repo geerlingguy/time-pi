@@ -11,7 +11,7 @@ Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLi
 | PHC vs GPS PPS offset, servo state, frequency | `ts2phc` log lines in the journal (needs `ts2phc_logging_level: 6`, the default) |
 | System clock vs PHC offset | `phc2sys` log lines (needs `phc2sys_logging_level: 6`), or chrony's PHC refclock (`chronyc sources`, every 15 s) when `chrony_discipline_clock: true` |
 | Fix, satellites, C/N₀, DOP, GPS−UTC | `gpsd` JSON on `localhost:2947` |
-| Constellation time offsets (GPS, Galileo, GLONASS, BeiDou vs UTC; Galileo and GLONASS vs GPS) | Broadcast values from [Galmon](https://galmon.eu)'s `global.json`, polled every 5 minutes |
+| Constellation time offsets (GPS, Galileo, GLONASS, BeiDou vs UTC(k); Galileo and GLONASS vs GPS) | Median of each healthy satellite's broadcast value in [Galmon](https://galmon.eu)'s `svs.json`, polled every 15 minutes |
 | UTC minus each GNSS's broadcast UTC, after the fact | The last day in Section 4 of the latest [BIPM Circular T](https://www.bipm.org/en/time-ftp/circular-t) (monthly), checked every 6 hours |
 | Stratum, reference, other NTP servers | `chronyc -h 127.0.0.1` `tracking`, `sources`, `sourcestats` (unprivileged UDP monitoring port); servers configured by hostname show that name (`chronyc -N`), pool members show their IP |
 
@@ -48,7 +48,7 @@ Environment variables (set in the systemd unit):
   - `DASH_GPSD_PORT`: gpsd port on localhost (default `2947`)
   - `DASH_TITLE` / `DASH_SUBTITLE`: page heading and tagline
   - `DASH_RETENTION`: days of history to keep (default `90`)
-  - `DASH_GALMON_URL`: Galmon JSON to poll for constellation time offsets (default `https://galmon.eu/global.json`; set to an empty string to disable)
+  - `DASH_GALMON_URL`: Galmon JSON to poll for constellation time offsets (default `https://galmon.eu/svs.json`; set to an empty string to disable)
   - `DASH_CIRT_URL`: BIPM directory to check for new Circular T issues (default `https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/`; set to an empty string to disable)
   - `DASH_DB`: SQLite path (default `/var/lib/time-status/time-status.db`)
 
