@@ -420,7 +420,7 @@ function plot(box, series, x0, x1) {
     for (const seg of segments(s)) {
       if (s.band) add("polygon", {fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
       if (seg.length === 1) add("circle", {cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {d: seg.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      else add("path", {d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
     }
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
@@ -515,7 +515,7 @@ function renderHistory() {
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
   plot($("plot-peers"), peers, h.since, h.now);
   legend("legend-peers", peers);
-  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900)}));
+  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900), step: true}));  // broadcast values hold until the next upload
   plot($("plot-galmon"), galmon, h.since, h.now);
   legend("legend-galmon", galmon);
 }
