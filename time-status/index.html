@@ -191,6 +191,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
 const $ = id => document.getElementById(id);
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const GNSS = {0: "GPS", 1: "SBAS", 2: "Galileo", 3: "BeiDou", 4: "IMES", 5: "QZSS", 6: "GLONASS", 7: "NavIC"};
+const GNSS_ORDER = [0, 2, 6, 3, 5, 1, 7, 4];  // GPS, Galileo, GLONASS, BeiDou, then regional/augmentation
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
 const GALMON = [["GPS", 0, "gps_utc", null, "gps"], ["Galileo", 2, "gst_utc", "gst_gps", "gal"], ["GLONASS", 6, "glo_utc", "glo_gps", "glo"], ["BeiDou", 3, "bds_utc", null, "bds"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
@@ -341,7 +342,7 @@ function renderConstellations(s) {
     if (sat.u) b.used++;
   }
   const rows = [row(["Constellation", tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip("Mean C/N₀", HELP.cnoCol)], true)];
-  for (const g of Object.keys(by).sort((a, b) => by[b].used - by[a].used || a - b)) {
+  for (const g of Object.keys(by).map(Number).sort((a, b) => GNSS_ORDER.indexOf(a) - GNSS_ORDER.indexOf(b))) {
     const b = by[g];
     rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[g] ?? "--muted"})`}), GNSS[g] ?? "Other"),
                    numCell(b.used), numCell(b.seen), numCell(b.seen ? (b.ss / b.seen).toFixed(1) + " dB-Hz" : "—")]));
@@ -420,7 +421,7 @@ function plot(box, series, x0, x1) {
     for (const seg of segments(s)) {
       if (s.band) add("polygon", {fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
       if (seg.length === 1) add("circle", {cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {d: seg.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      else add("path", {d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
     }
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
@@ -515,7 +516,7 @@ function renderHistory() {
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
   plot($("plot-peers"), peers, h.since, h.now);
   legend("legend-peers", peers);
-  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900)}));
+  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 900), step: true}));  // broadcast values hold until the next upload
   plot($("plot-galmon"), galmon, h.since, h.now);
   legend("legend-galmon", galmon);
 }
