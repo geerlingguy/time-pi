@@ -172,7 +172,10 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
     <div class="head"><h3>Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
     <div class="muted small">Each GNSS system's time vs UTC (leap seconds aside), as broadcast by the satellites and decoded by the Galmon network. Covers the range picked under Offset history.</div>
     <div class="plot" id="plot-galmon"></div>
-    <div class="scroll"><table id="galmon"></table></div>
+    <details>
+      <summary>GNSS sources</summary>
+      <div class="scroll"><table id="galmon"></table></div>
+    </details>
     <p class="muted small"><span id="galmon-sub"></span>Source: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a></p>
   </div>
 
