@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 import urllib.request
-import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -44,7 +43,7 @@ WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 HISTORY_QUERIES = {f"range={k}": v for k, v in WINDOWS.items()}
 GNSS_IDS = range(8)
 GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/svs.json")
-GALMON_EVERY = 900  # seconds; svs.json is ~420 KB and the broadcast offsets change every few hours at most
+GALMON_EVERY = 900  # seconds; svs.json is ~420 KB uncompressed and the broadcast offsets change every few hours at most
 CIRT_URL = os.environ.get("DASH_CIRT_URL", "https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/")
 CIRT_EVERY = 6 * 3600  # seconds; Circular T is published monthly
 CIRT_ROW = re.compile(r"(\d{4})[ -](\d\d)[ -](\d\d)\s+(\d{5})\b")
@@ -172,15 +171,9 @@ def fetch(url, limit):
     """HTTPS GET, capped at limit bytes; returns (body, Last-Modified header)."""
     if not url.startswith("https://"):
         raise ValueError(f"not https: {url}")
-    req = urllib.request.Request(url, headers={"User-Agent": "time-status", "Accept-Encoding": "gzip"})
+    req = urllib.request.Request(url, headers={"User-Agent": "time-status"})
     with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310
-        body = r.read(limit)
-        if r.headers.get("Content-Encoding") == "gzip":
-            d = zlib.decompressobj(31)
-            body = d.decompress(body, limit)
-            if d.unconsumed_tail:
-                raise ValueError(f"over {limit} bytes: {url}")
-        return body, r.headers.get("Last-Modified")
+        return r.read(limit), r.headers.get("Last-Modified")
 
 
 def galmon_offsets(svs):
