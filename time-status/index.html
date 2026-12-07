@@ -33,6 +33,9 @@ h1 { font-size: clamp(2rem, 8vw, 3rem); font-weight: bold; margin: 0; line-heigh
 h2, h3 { font-weight: normal; line-height: 1.2; color: var(--head); }
 h2 { font-size: 1.6rem; margin: 1.3em 0 .5em; }
 h3 { font-size: 1.4rem; margin: 0; }
+h2[id], h3[id] { scroll-margin-top: 1rem; }
+.anchor { border: 0; margin-left: .35em; color: var(--muted); opacity: 0; }
+h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; }
 .muted, .sub { color: var(--muted); }
 .small { font-size: .85rem; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -131,18 +134,18 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   __INFO__
 
   <div class="bar">
-    <h2>Offset history</h2>
+    <h2 id="offset-history">Offset history</h2>
     <div class="range" role="group" aria-label="History range">
       <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
   <div class="chart">
-    <div class="head"><h3>Clock offset vs GNSS</h3><div class="legend" id="legend-servo"></div></div>
+    <div class="head"><h3 id="clock-offset">Clock offset vs GNSS</h3><div class="legend" id="legend-servo"></div></div>
     <div class="muted small">PHC vs GPS PPS (ts2phc) and system clock vs PHC (phc2sys, or chrony's PHC refclock); line is the mean, band is min–max. These are in-loop servo residuals, not absolute accuracy vs UTC.</div>
     <div class="plot" id="plot-servo"></div>
   </div>
   <div class="chart">
-    <div class="head"><h3>Compared to other NTP servers</h3><div class="legend" id="legend-peers"></div></div>
+    <div class="head"><h3 id="ntp-servers">Compared to other NTP servers</h3><div class="legend" id="legend-peers"></div></div>
     <div class="muted small">This clock relative to each server as measured by chrony; positive = this clock ahead. Includes network path asymmetry; falsetickers are not charted.</div>
     <div class="plot" id="plot-peers"></div>
     <details>
@@ -153,7 +156,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </div>
 
   <div class="bar">
-    <h2>Stability</h2>
+    <h2 id="stability">Stability</h2>
     <div class="range" role="group" aria-label="History range">
       <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
@@ -165,13 +168,13 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
     <span><span class="dot ok"></span>≥ 99.9%<span class="dot warn"></span>≥ 99%<span class="dot bad"></span>&lt; 99%<span class="dot"></span>no data</span>
   </div>
   <div class="chart">
-    <div class="head"><h3><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: 1×10⁻⁹ means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
+    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: 1×10⁻⁹ means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
     <div class="muted small">Overlapping ADEV over all stored history, from each servo's per-minute frequency corrections against GPS. Only the part well above the dashed GPS PPS noise floor describes the oscillator itself.</div>
     <div class="plot" id="plot-adev"></div>
   </div>
 
   <div class="bar">
-    <h2>Satellites</h2>
+    <h2 id="satellites">Satellites</h2>
     <div class="range" role="group" aria-label="History range">
       <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
@@ -179,7 +182,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="scroll"><table id="constellations"></table></div>
   <p class="muted small" id="gnss-sub"></p>
   <div class="chart">
-    <div class="head"><h3>Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
+    <div class="head"><h3 id="constellation-offsets">Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
     <div class="muted small">Each GNSS system's time vs its own UTC realization (UTC(<i>k</i>)), as decoded by the Galmon GNSS monitoring network (median across each constellation's satellites).</div>
     <div class="plot" id="plot-galmon"></div>
     <details>
@@ -578,7 +581,10 @@ let resizeTimer;
 const redraw = () => { renderHistory(); renderAdev(true); };
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
-loadStatus().then(loadHistory);
+for (const h of document.querySelectorAll("h2[id], h3[id]"))
+  h.append(el("a", {class: "anchor", href: "#" + h.id, "aria-label": "Link to " + h.textContent}, "#"));
+// Charts and tables change the layout once loaded, so jump to a linked heading again.
+loadStatus().then(loadHistory).then(() => location.hash && document.getElementById(location.hash.slice(1))?.scrollIntoView());
 // Only poll while the tab is visible; catch up as soon as it's shown again.
 function poll() {
   if (document.hidden) return;
