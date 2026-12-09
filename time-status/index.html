@@ -183,7 +183,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <p class="muted small" id="gnss-sub"></p>
   <div class="chart">
     <div class="head"><h3 id="constellation-offsets">Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
-    <div class="muted small">Each GNSS system's time vs its own UTC realization (UTC(<i>k</i>)), as decoded by the Galmon GNSS monitoring network (median across each constellation's satellites).</div>
+    <div class="muted small">Each GNSS system's time (median across observed satellites) vs its own UTC(<i>k</i>), as decoded by the Galmon GNSS monitoring network.</div>
     <div class="plot" id="plot-galmon"></div>
     <details>
       <summary>GNSS sources</summary>
@@ -380,7 +380,7 @@ function renderGalmon(s) {
   else rows.push(row([el("td", {colspan: 4, class: "muted"}, "No recent data from galmon.eu or BIPM")]));
   $("galmon").replaceChildren(...rows);
   const parts = [g && `GNSS offsets last updated ${dur(s.now - g.ts)} ago`, ct && `Circular T last updated ${dur(s.now - ct.published)} ago`].filter(Boolean);
-  $("galmon-sub").textContent = (parts.length ? parts.join(", ") + ". " : "") + "BeiDou's offset always shows as 0 ns in Galmon's data.";
+  $("galmon-sub").textContent = (parts.length ? parts.join(", ") + ". " : "") + "BeiDou's offset is always 0 in Galmon's data, so it is not on the graph.";
 }
 
 // --- NTP sources ---
@@ -529,7 +529,7 @@ function renderHistory() {
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
   plot($("plot-peers"), peers, h.since, h.now);
   legend("legend-peers", peers);
-  const galmon = GALMON.filter(([, , k]) => h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 2700), step: true}));  // broadcast values hold until the next upload
+  const galmon = GALMON.filter(([, , k]) => k !== "bds_utc" && h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 2700), step: true}));  // broadcast values hold until the next upload
   plot($("plot-galmon"), galmon, h.since, h.now);
   legend("legend-galmon", galmon);
 }
