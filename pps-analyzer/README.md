@@ -70,7 +70,7 @@ sudo rm -f /var/lib/pps-analyzer/pps-analyzer.db{,-wal,-shm}
 sudo systemctl start pps-analyzer
 ```
 
-Check the logger with `journalctl -u pps-analyzer -f`.
+Check the logger with `journalctl -u pps-analyzer -f`, and the Pi's clock sync with `sudo chronyc tracking` or [chronytop](https://github.com/geerlingguy/chronytop) (`sudo chronytop`; the playbook installs the latest stable release, or set `chronytop_install: false` to skip it).
 
 ## Changing the analyzer's IP
 
