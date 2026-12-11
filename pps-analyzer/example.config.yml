@@ -1,0 +1,18 @@
+---
+# 'udp:<analyzer IP>' for Ethernet, or 'serial:<device>' for the USB-UART.
+pps_analyzer_connection: udp:192.168.1.128
+# pps_analyzer_connection: serial:/dev/serial/by-id/usb-Digilent_Digilent_USB_Device_XXXXXXXXXXXX-if01-port0
+
+# Serial only; 500000, 460800 and 115200 are tried if this doesn't answer.
+pps_analyzer_baud: 1000000
+
+# Default names and cable delays for the reference and PPS 1 to 8, in order (all are logged).
+# delay is in ns, subtracted from that input's timestamps (same as the Windows app's PPS offsets).
+pps_analyzer_reference: {name: Reference, delay: 0}
+pps_analyzer_inputs:
+  - {name: PPS 1, delay: 0}
+  - {name: PPS 2, delay: 0}
+
+pps_analyzer_port: 80
+# Days of per-second data to keep (about 2 MB/day for 4 inputs; 0 keeps everything).
+pps_analyzer_retention_days: 365

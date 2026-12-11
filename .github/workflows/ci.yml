@@ -43,13 +43,13 @@ jobs:
           python-version: '3.x'
 
       - name: Install test dependencies.
-        run: pip3 install pylint bandit
+        run: pip3 install pylint bandit numpy
 
       - name: Lint and security scan Python scripts.
         run: |
           pylint --max-line-length=120 --disable=missing-function-docstring,missing-class-docstring \
-            time-status/ ntp-proxy-server/files/ galmon-gnss/files/
-          bandit -ll -r time-status/ ntp-proxy-server/files/ galmon-gnss/files/
+            time-status/ ntp-proxy-server/files/ galmon-gnss/files/ pps-analyzer/files/
+          bandit -ll -r time-status/ ntp-proxy-server/files/ galmon-gnss/files/ pps-analyzer/files/
 
       - name: Smoke test time-status (no data sources available).
         run: |
@@ -61,3 +61,15 @@ jobs:
           curl -sI http://localhost:8080/ | grep -q "Content-Security-Policy: default-src 'none'"
           test "$(curl -so /dev/null -w '%{http_code}' 'http://localhost:8080/api/history?range=x')" = 404
           test "$(curl -so /dev/null -w '%{http_code}' --path-as-is 'http://localhost:8080/../../etc/passwd')" = 404
+
+      - name: Smoke test pps-analyzer (no analyzer connected).
+        run: |
+          echo '{"connection": "udp:127.0.0.1", "port": 8081, "inputs": [{"name": "PPS 1"}]}' > /tmp/pps.json
+          PPS_CONFIG=/tmp/pps.json PPS_DB=/tmp/pps.db python3 -I pps-analyzer/files/pps_analyzer.py &
+          sleep 3
+          curl -sfo /dev/null http://localhost:8081/
+          for api in status "history?range=24h" "stability?range=24h"; do
+            curl -sf "http://localhost:8081/api/$api" | python3 -m json.tool > /dev/null
+          done
+          curl -sf "http://localhost:8081/api/csv?range=1h" | grep -q '^Timestamp;Reference;PPS 1'
+          test "$(curl -so /dev/null -w '%{http_code}' 'http://localhost:8081/api/history?range=x')" = 404
