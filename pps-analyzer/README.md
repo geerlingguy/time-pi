@@ -42,7 +42,7 @@ All eight inputs and the reference are logged, whether or not anything is plugge
 
 - **Tiles:** each input's latest offset, with its mean and σ over the selected range.
 - **Offset from reference:** mean per point, with the min/max shaded, over 1h to 30d. Click a name in the legend to hide it.
-- **Stability:** overlapping ADEV, MDEV and TDEV from the 1 s phase data, at τ = 1, 2, 5, 10, … s, up to a fifth of the data in the range. Gaps only drop the terms they overlap.
+- **Stability:** overlapping ADEV, MDEV and TDEV from the 1 s phase data, at τ = 1, 2, 5, 10, … s, up to a fifth of the data in the range. Gaps only drop the terms they overlap. Points with fewer than 10 independent averages (about n / τ) are drawn dashed with hollow markers, since they'll still move as data builds up.
 - **Statistics:** mean, σ, min, max, peak-to-peak, coverage, and missed pulses (from the analyzer's event counters) per input, plus a suggested delay: the delay that would bring the input's mean offset over the selected range to zero, ± its TDEV at the longest τ. It's highlighted when it differs from the current delay by more than that (after 10 minutes of data). It assumes the input should line up with the reference, so don't apply it to a source with a real offset you want to measure.
 - **Configuration** (the ⚙ box, click to expand): show or hide each input, and change its name and color. These are saved in your browser only, and don't change what's logged. The offsets (cable delays) shown there are set in `config.yml`.
 - **Refresh** (at the bottom): how often the page updates, every 2 s by default, or off. Saved in your browser.

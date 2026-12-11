@@ -255,7 +255,9 @@ function plot(box, series, x0, x1, gap) {
   });
 }
 
-// Log-log of [tau, value, n].
+// Log-log of [tau, value, n]; τ0 is 1 s, so independent averages ≈ n / τ.
+function indep(p) { return Math.floor(p[2] / p[0]); }
+function weak(p) { return indep(p) < 10; }
 function loglog(box, series, unit) {
   const data = series.flatMap(s => s.pts).filter(p => p[1] > 0);
   if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "Needs at least a few seconds of data")); return; }
@@ -273,9 +275,12 @@ function loglog(box, series, unit) {
     add("text", {x: X(10 ** e), y: H - 4, "text-anchor": e === x0 ? "start" : e === x1 ? "end" : "middle", class: "axis sup"}, "10" + sup(e) + " s");
   }
   for (const s of series) {
-    const c = color(s.i), pts = s.pts.filter(p => p[1] > 0);
-    add("path", {d: pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round"});
-    for (const p of pts) add("circle", {cx: X(p[0]), cy: Y(p[1]), r: 2.75, fill: c});
+    const c = color(s.i), pts = s.pts.filter(p => p[1] > 0), at = p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1);
+    const solid = pts.filter(p => !weak(p));
+    if (solid.length > 1) add("path", {d: solid.map((p, i) => (i ? "L" : "M") + at(p)).join(""), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round"});
+    for (let i = 1; i < pts.length; i++)
+      if (weak(pts[i])) add("path", {d: `M${at(pts[i - 1])}L${at(pts[i])}`, fill: "none", stroke: c, "stroke-width": 2, "stroke-dasharray": "4 4"});
+    for (const p of pts) add("circle", weak(p) ? {cx: X(p[0]), cy: Y(p[1]), r: 2.75, fill: cssVar("--bg"), stroke: c, "stroke-width": 1.5} : {cx: X(p[0]), cy: Y(p[1]), r: 2.75, fill: c});
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"}), tip = el("div", {class: "tip"});
   box.replaceChildren(svg, tip);
@@ -286,7 +291,7 @@ function loglog(box, series, unit) {
     const tau = taus.reduce((a, b) => Math.abs(X(b) - ev.offsetX) < Math.abs(X(a) - ev.offsetX) ? b : a);
     showTip(tip, cross, X(tau), W, [el("div", {class: "t"}, `τ = ${tau} s` + (tau >= 60 ? ` (${dur(tau)})` : "")),
       ...series.map(s => [s, s.pts.find(p => p[0] === tau)]).filter(([, p]) => p).map(([s, p]) =>
-        el("div", {}, el("span", {class: "key", style: `background:${color(s.i)}`}), el("b", {}, sci(p[1]) + unit), " ", s.name, el("span", {class: "t"}, ` (n=${p[2]})`)))]);
+        el("div", {}, el("span", {class: "key", style: `background:${color(s.i)}`}), el("b", {}, sci(p[1]) + unit), " ", s.name, el("span", {class: "t"}, ` (~${indep(p)} independent)`)))]);
   });
 }
 
@@ -346,7 +351,7 @@ function renderCharts() {
   if (stab) {
     const [, unit] = DEV[dev];
     loglog($("plot-dev"), shown.filter(c => stab.channels[c.i]?.[dev]?.length).map(c => ({i: c.i, name: label(c), pts: stab.channels[c.i][dev]})), unit);
-    $("dev-note").textContent = `${DEV[dev][0]} from 1 s phase data over the last ${range}. Gaps only drop the terms they overlap; n is the number of terms averaged.`;
+    $("dev-note").textContent = `${DEV[dev][0]} from 1 s phase data over the last ${range}. Gaps only drop the terms they overlap. Dashed (hollow points): fewer than 10 independent averages, so expect those to move as data builds up.`;
   }
 }
 
