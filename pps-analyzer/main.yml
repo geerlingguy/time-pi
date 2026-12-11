@@ -1,0 +1,76 @@
+---
+- name: Configure PPS Analyzer logger.
+  hosts: all
+  become: true
+
+  vars_files: ['config.yml']
+
+  vars:
+    # Reboots would interrupt logging; reboot by hand when convenient.
+    security_autoupdate_reboot: "false"
+    firewall_disable_ufw: true
+    firewall_allowed_tcp_ports: ["22", "{{ pps_analyzer_port }}"]
+
+  roles:
+    - geerlingguy.security
+    - geerlingguy.firewall
+
+  handlers:
+    - name: Restart pps-analyzer
+      ansible.builtin.systemd_service:
+        name: pps-analyzer
+        state: restarted
+        daemon_reload: true
+
+  tasks:
+    - name: Install numpy.
+      ansible.builtin.apt:
+        name: python3-numpy
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure pps-analyzer directory exists.
+      ansible.builtin.file:
+        path: /opt/pps-analyzer
+        state: directory
+        mode: 0755
+
+    - name: Copy logger and dashboard into place.
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "/opt/pps-analyzer/{{ item }}"
+        mode: 0644
+      loop:
+        - pps_analyzer.py
+        - index.html
+      notify: Restart pps-analyzer
+
+    - name: Configure pps-analyzer.
+      ansible.builtin.copy:
+        content: "{{ pps_analyzer_config | to_nice_json }}\n"
+        dest: /etc/pps-analyzer.json
+        mode: 0644
+      vars:
+        pps_analyzer_config:
+          connection: "{{ pps_analyzer_connection }}"
+          baud: "{{ pps_analyzer_baud | int }}"
+          reference: "{{ pps_analyzer_reference }}"
+          inputs: "{{ pps_analyzer_inputs }}"
+          port: "{{ pps_analyzer_port | int }}"
+          retention_days: "{{ pps_analyzer_retention_days | int }}"
+      notify: Restart pps-analyzer
+
+    - name: Configure pps-analyzer service.
+      ansible.builtin.template:
+        src: templates/pps-analyzer.service.j2
+        dest: /etc/systemd/system/pps-analyzer.service
+        mode: 0644
+      notify: Restart pps-analyzer
+
+    - name: Ensure pps-analyzer is running.
+      ansible.builtin.systemd_service:
+        name: pps-analyzer
+        state: started
+        enabled: true
+        daemon_reload: true

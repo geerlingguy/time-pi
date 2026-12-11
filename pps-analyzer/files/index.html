@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PPS Analyzer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 12h4V4h2v8h2V4h2v8h4' fill='none' stroke='%232a78d6' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #ffffff; --ink: #232333; --muted: #737373; --line: #e6e6e6; --zero: #c3c2b7; --dots: #663399;
+  --ok: #0ca30c; --warn: #fab219; --bad: #d03b3b; --none: #d9d9d9;
+  --s0: #9a9a9a; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202124; --ink: #ffffff; --muted: #b0b0b0; --line: #3a3a3a; --zero: #5a5a5a; --dots: #0066ff; --none: #3a3a3a;
+    --s0: #8a8a8a; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #2aa52a; --s7: #9085e9; --s8: #e66767;
+  }
+}
+* { box-sizing: border-box; }
+html { font-family: Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; color: var(--ink); background: var(--bg); }
+body { margin: 0; }
+main { max-width: 1100px; margin: 0 auto; padding: 1rem 1rem 0; }
+a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--s1); }
+h1 { font-size: clamp(1.8rem, 6vw, 2.6rem); margin: 0; line-height: 1.2; }
+h2 { font-size: 1.4rem; font-weight: normal; margin: 0; line-height: 1.2; }
+.muted { color: var(--muted); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; }
+header p { margin: .1rem 0 0; }
+.pill { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); border-radius: 99px; padding: .25rem .8rem; }
+.dot { width: .65rem; height: .65rem; border-radius: 50%; background: var(--none); flex: none; display: inline-block; }
+.ok .dot, .dot.ok { background: var(--ok); }
+.bad .dot, .dot.bad { background: var(--bad); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem; margin-top: 1.25rem; }
+.tile { border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 5px; padding: .5rem .7rem; min-width: 0; }
+.tile .label { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .value { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.5rem; line-height: 1.3; }
+.tile .sub { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: 2rem 0 .5rem; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 0; padding: .2rem .65rem; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
+.chart { margin: 1rem 0 1.5rem; }
+.chart .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; align-items: baseline; }
+.legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .8rem; color: var(--muted); }
+.legend button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.legend button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.key { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: .35rem; border-radius: 1px; }
+.plot { position: relative; height: 300px; margin-top: .4rem; transition: opacity .2s; }
+.plot.loading { opacity: .5; }
+.plot svg { display: block; overflow: visible; touch-action: pan-y; }
+.plot .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
+.axis { fill: var(--muted); font: 11px var(--mono); }
+.axis.sup { font: 12px Helvetica, Arial, sans-serif; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: .3rem .5rem; font-size: .8rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; z-index: 2; }
+.tip b { font-family: var(--mono); }
+.tip .t { color: var(--muted); }
+.note { font-size: .8rem; color: var(--muted); margin: .3rem 0 0; }
+
+.config { margin-top: 1.25rem; }
+.config summary { cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: .4rem; }
+.config summary:hover { color: var(--ink); }
+.config summary svg { width: 1rem; height: 1rem; }
+.config table { margin-top: .5rem; }
+.config th, .config td { text-align: left; }
+.config input[type=text] { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; padding: .1rem .4rem; width: 100%; min-width: 10rem; }
+.config input[type=color] { width: 2.5rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+.config input[type=checkbox] { width: 1rem; height: 1rem; }
+.config button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: .15rem .6rem; cursor: pointer; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { font-weight: normal; color: var(--muted); font-size: .8rem; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sw { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; }
+
+footer { margin-top: 2.5rem; padding: 1rem 0 2rem; border-top: .4rem dotted var(--dots); font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>PPS Analyzer</h1>
+      <p class="muted" id="link">Connecting…</p>
+    </div>
+    <span class="pill" id="status"><span class="dot"></span><span id="status-text">Loading</span></span>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <details class="config">
+    <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuration</summary>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Channel ID</th><th>Enabled</th><th>Name</th><th>Offset</th><th>Color</th></tr></thead>
+        <tbody id="config"></tbody>
+      </table>
+    </div>
+    <p class="note">These settings only change how this browser shows the data; every channel is still logged. Offsets (cable delays) are set with <code>pps_analyzer_reference</code> and <code>pps_analyzer_inputs</code> in the playbook's <code>config.yml</code>. <button id="reset" type="button">Reset to defaults</button></p>
+  </details>
+
+  <div class="bar">
+    <h2>History</h2>
+    <span>
+      <span class="seg" id="range">
+        <button data-r="1h" aria-pressed="false">1h</button><button data-r="6h" aria-pressed="false">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d" aria-pressed="false">7d</button><button data-r="30d" aria-pressed="false">30d</button>
+      </span>
+      <a id="csv" href="/api/csv?range=24h">Download CSV</a>
+    </span>
+  </div>
+
+  <section class="chart">
+    <div class="head"><h2>Offset from reference</h2><div class="legend" id="legend-offset"></div></div>
+    <div class="plot" id="plot-offset"></div>
+    <p class="note">Mean per point, with the min–max range shaded. Positive means the input's pulse comes after the reference's. Click a name to hide it.</p>
+  </section>
+
+  <section class="chart">
+    <div class="head">
+      <h2>Stability</h2>
+      <span class="seg" id="dev"><button data-d="adev" aria-pressed="true">ADEV</button><button data-d="mdev" aria-pressed="false">MDEV</button><button data-d="tdev" aria-pressed="false">TDEV</button></span>
+    </div>
+    <div class="plot" id="plot-dev"></div>
+    <div class="legend" id="legend-dev"></div>
+    <p class="note" id="dev-note"></p>
+  </section>
+
+  <section>
+    <h2>Statistics</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Input</th><th>Mean</th><th>σ</th><th>Min</th><th>Max</th><th>Peak-to-peak</th><th>Samples</th><th>Coverage</th><th>Missed pulses</th><th>Delay</th></tr></thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<main><footer id="footer"></footer></main>
+<script>
+const $ = id => document.getElementById(id);
+const RANGES = {"1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000};
+const DEV = {adev: ["Allan deviation σy(τ)", ""], mdev: ["Modified Allan deviation", ""], tdev: ["Time deviation", " s"]};
+let status = null, history = null, stab = null, range = "24h", dev = "adev", hidden = new Set(), lastHistory = 0;
+const SETTINGS = "pps-analyzer-settings";  // per-channel {enabled, name, color}, display only
+let settings = {};
+try { settings = JSON.parse(localStorage.getItem(SETTINGS)) || {}; } catch (e) {}
+function save() { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch (e) {} }
+
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "style" ? n.style.cssText = v : n.setAttribute(k, v);  // CSP blocks style attributes
+  n.append(...kids.filter(k => k != null));
+  return n;
+}
+function color(i) { return settings[i]?.color || cssVar("--s" + i); }
+function label(c) { return settings[c.i]?.name || c.name; }
+function unitFor(a) { return a >= 1e6 ? [1e-6, "ms"] : a >= 1e3 ? [1e-3, "µs"] : [1, "ns"]; }
+function ns(v, signed = true, dp) {  // v in ns
+  if (v == null) return "—";
+  const [m, u] = unitFor(Math.abs(v)), x = v * m, d = dp ?? (Math.abs(x) >= 100 || (u === "ns" && Number.isInteger(x)) ? 0 : Math.abs(x) >= 10 ? 1 : 2);
+  return (signed && v > 0 ? "+" : "") + x.toFixed(d).replace("-", "−") + " " + u;
+}
+function sup(n) { return String(n).replace("-", "⁻").replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]); }
+function sci(v) { const e = Math.floor(Math.log10(v)); return (v / 10 ** e).toFixed(2) + "×10" + sup(e); }
+function dur(s) { return s < 60 ? s + " s" : s < 3600 ? +(s / 60).toFixed(1) + " min" : s < 86400 ? +(s / 3600).toFixed(1) + " h" : +(s / 86400).toFixed(1) + " d"; }
+function bytes(b) { return b == null ? "—" : b < 1e6 ? (b / 1e3).toFixed(0) + " kB" : b < 1e9 ? (b / 1e6).toFixed(1) + " MB" : (b / 1e9).toFixed(2) + " GB"; }
+function enabled() { return (status?.channels ?? []).filter(c => settings[c.i]?.enabled !== false); }
+function svgBox(box) {
+  const W = Math.max(280, box.clientWidth), H = box.clientHeight, ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
+  return {W, H, svg, add};
+}
+function showTip(tip, cross, tx, W, kids) {
+  cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
+  tip.replaceChildren(...kids);
+  tip.style.display = "block";
+  const w = tip.offsetWidth;
+  tip.style.left = Math.min(Math.max(0, tx + 12 + w > W ? tx - w - 12 : tx + 12), W - w) + "px";
+}
+function niceStep(span, n) { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map(f => f * p).find(s => s >= raw); }
+
+// Time series of [t, mean, min, max] in ns.
+function plot(box, series, x0, x1, gap) {
+  const data = series.flatMap(s => s.pts);
+  if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "No data in this range yet")); return; }
+  const {W, H, svg, add} = svgBox(box), L = 70, R = 8, T = 8, B = 22;
+  let lo = Math.min(...data.map(p => p[2])), hi = Math.max(...data.map(p => p[3]));
+  if (hi - lo < 4) { lo -= 2; hi += 2; }
+  const step = niceStep(hi - lo, 5);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const X = t => L + (t - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    add("line", {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: cssVar(Math.abs(v) < step / 2 ? "--zero" : "--line"), "stroke-width": 1});
+    add("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", class: "axis"}, Math.abs(v) < step / 2 ? "0" : ns(v, true));
+  }
+  const span = x1 - x0, ticks = W < 560 ? 2 : 5, fmt = span <= 86400 ? {hour: "2-digit", minute: "2-digit", hourCycle: "h23"} : {month: "short", day: "numeric"};
+  for (let i = 0; i <= ticks; i++) {
+    const t = x0 + span * i / ticks;
+    add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === ticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
+  }
+  const segments = pts => { const out = []; let cur = []; for (const p of pts) { if (cur.length && p[0] - cur[cur.length - 1][0] > gap) { out.push(cur); cur = []; } cur.push(p); } if (cur.length) out.push(cur); return out; };
+  for (const s of series) for (const seg of segments(s.pts)) {
+    const c = color(s.i);
+    if (seg.some(p => p[2] !== p[3])) add("polygon", {fill: c, "fill-opacity": .15, points: [...seg.map(p => `${X(p[0]).toFixed(1)},${Y(p[3]).toFixed(1)}`), ...seg.slice().reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`)].join(" ")});
+    if (seg.length === 1) add("circle", {cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: c});
+    else add("path", {d: seg.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: c, "stroke-width": 1.75, "stroke-linejoin": "round"});
+  }
+  const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"}), tip = el("div", {class: "tip"});
+  box.replaceChildren(svg, tip);
+  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  svg.addEventListener("pointermove", ev => {
+    if (ev.offsetX < L) return;
+    const t = x0 + (ev.offsetX - L) / (W - L - R) * span, hits = [];
+    for (const s of series) {
+      let best = null;
+      for (const p of s.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (best && Math.abs(best[0] - t) <= gap) hits.push([s, best]);
+    }
+    if (!hits.length) return;
+    showTip(tip, cross, X(hits[0][1][0]), W, [el("div", {class: "t"}, new Date(hits[0][1][0] * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: span <= 3600 ? "2-digit" : undefined, hourCycle: "h23"})),
+      ...hits.map(([s, p]) => el("div", {}, el("span", {class: "key", style: `background:${color(s.i)}`}), el("b", {}, ns(p[1])), " ", s.name,
+        p[2] !== p[3] ? el("span", {class: "t"}, ` (${ns(p[2])} … ${ns(p[3])})`) : null))]);
+  });
+}
+
+// Log-log of [tau, value, n].
+function loglog(box, series, unit) {
+  const data = series.flatMap(s => s.pts).filter(p => p[1] > 0);
+  if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "Needs at least a few seconds of data")); return; }
+  const {W, H, svg, add} = svgBox(box), L = 58, R = 8, T = 8, B = 22, lg = Math.log10;
+  const x0 = 0, x1 = Math.max(2, Math.ceil(lg(Math.max(...data.map(p => p[0])))));
+  let y0 = Math.floor(lg(Math.min(...data.map(p => p[1])))), y1 = Math.ceil(lg(Math.max(...data.map(p => p[1]))));
+  if (y1 - y0 < 2) y0 = y1 - 2;
+  const X = t => L + (lg(t) - x0) / (x1 - x0) * (W - L - R), Y = v => T + (y1 - lg(v)) / (y1 - y0) * (H - T - B);
+  for (let e = y0; e <= y1; e++) {
+    add("line", {x1: L, x2: W - R, y1: Y(10 ** e), y2: Y(10 ** e), stroke: cssVar("--line"), "stroke-width": 1});
+    add("text", {x: L - 6, y: Y(10 ** e) + 4, "text-anchor": "end", class: "axis sup"}, "10" + sup(e) + unit);
+  }
+  for (let e = x0; e <= x1; e++) {
+    if (e > x0) add("line", {x1: X(10 ** e), x2: X(10 ** e), y1: T, y2: H - B, stroke: cssVar("--line"), "stroke-width": 1});
+    add("text", {x: X(10 ** e), y: H - 4, "text-anchor": e === x0 ? "start" : e === x1 ? "end" : "middle", class: "axis sup"}, "10" + sup(e) + " s");
+  }
+  for (const s of series) {
+    const c = color(s.i), pts = s.pts.filter(p => p[1] > 0);
+    add("path", {d: pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round"});
+    for (const p of pts) add("circle", {cx: X(p[0]), cy: Y(p[1]), r: 2.75, fill: c});
+  }
+  const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"}), tip = el("div", {class: "tip"});
+  box.replaceChildren(svg, tip);
+  const taus = [...new Set(data.map(p => p[0]))].sort((a, b) => a - b);
+  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  svg.addEventListener("pointermove", ev => {
+    if (ev.offsetX < L) return;
+    const tau = taus.reduce((a, b) => Math.abs(X(b) - ev.offsetX) < Math.abs(X(a) - ev.offsetX) ? b : a);
+    showTip(tip, cross, X(tau), W, [el("div", {class: "t"}, `τ = ${tau} s` + (tau >= 60 ? ` (${dur(tau)})` : "")),
+      ...series.map(s => [s, s.pts.find(p => p[0] === tau)]).filter(([, p]) => p).map(([s, p]) =>
+        el("div", {}, el("span", {class: "key", style: `background:${color(s.i)}`}), el("b", {}, sci(p[1]) + unit), " ", s.name, el("span", {class: "t"}, ` (n=${p[2]})`)))]);
+  });
+}
+
+function legend(id, chans) {
+  $(id).replaceChildren(...chans.map(c => {
+    const b = el("button", {"aria-pressed": !hidden.has(c.i)}, el("span", {class: "key", style: `background:${color(c.i)}`}), label(c));
+    b.addEventListener("click", () => { hidden.has(c.i) ? hidden.delete(c.i) : hidden.add(c.i); renderCharts(); });
+    return b;
+  }));
+}
+
+function renderStatus() {
+  const s = status, up = s.connected;
+  $("status").className = "pill " + (up ? "ok" : "bad");
+  $("status-text").textContent = up ? "Logging" : "Disconnected";
+  $("link").textContent = up ? `${s.link} · timestamper v${s.version}` : (s.error || "Connecting…");
+  $("tiles").replaceChildren(...enabled().map(c => {
+    const st = history?.stats?.[c.i];
+    return el("div", {class: "tile", style: `--c:${color(c.i)}`},
+      el("div", {class: "label"}, el("span", {class: "dot " + (c.active ? "ok" : "bad")}), c.i ? label(c) : label(c) + " (analyzer sync)"),
+      el("div", {class: "value"}, ns(c.last)),
+      el("div", {class: "sub"}, st ? `${range} mean ${ns(st.mean)} · σ ${ns(st.sd, false)}` : "—"));
+  }));
+  $("footer").replaceChildren(
+    el("span", {}, `${(s.rows ?? 0).toLocaleString()} seconds logged`),
+    el("span", {}, `Database ${bytes(s.db_bytes)}` + (s.retention_days ? `, keeps ${s.retention_days} days` : "")),
+    el("span", {}, `Logger up ${dur(Math.round(s.now - s.started))}`));
+}
+
+function renderStats() {
+  const st = history?.stats ?? {}, missed = Object.fromEntries((status?.channels ?? []).map(c => [c.i, c.missed]));
+  $("stats").replaceChildren(...enabled().map(c => {
+    const s = st[c.i], cell = t => el("td", {class: "num"}, t);
+    return el("tr", {}, el("td", {}, el("span", {class: "sw", style: `background:${color(c.i)}`}), c.i ? label(c) : label(c) + " (analyzer sync)"),
+      cell(s ? ns(s.mean) : "—"), cell(s ? ns(s.sd, false) : "—"), cell(s ? ns(s.min) : "—"), cell(s ? ns(s.max) : "—"),
+      cell(s ? ns(s.max - s.min, false) : "—"), cell(s ? s.n.toLocaleString() : "—"), cell(s ? (Math.min(1, s.coverage) * 100).toFixed(1) + "%" : "—"),
+      cell(String(missed[c.i] ?? 0)), cell(c.delay + " ns"));
+  }));
+}
+
+function renderCharts() {
+  const chans = enabled(), shown = chans.filter(c => !hidden.has(c.i));
+  legend("legend-offset", chans);
+  legend("legend-dev", chans);
+  if (history) plot($("plot-offset"), shown.filter(c => history.series[c.i]).map(c => ({i: c.i, name: label(c), pts: history.series[c.i]})), history.since, history.now, history.step * 2.5);
+  if (stab) {
+    const [, unit] = DEV[dev];
+    loglog($("plot-dev"), shown.filter(c => stab.channels[c.i]?.[dev]?.length).map(c => ({i: c.i, name: label(c), pts: stab.channels[c.i][dev]})), unit);
+    $("dev-note").textContent = `${DEV[dev][0]} from 1 s phase data over the last ${range}. Gaps only drop the terms they overlap; n is the number of terms averaged.`;
+  }
+}
+
+function hex(c) {  // <input type=color> needs #rrggbb
+  const x = document.createElement("canvas").getContext("2d"); x.fillStyle = c; return x.fillStyle;
+}
+function renderAll() { renderStatus(); renderStats(); renderCharts(); }
+function setting(i, key, value) {
+  const s = settings[i] ??= {};
+  value === undefined ? delete s[key] : s[key] = value;
+  if (!Object.keys(s).length) delete settings[i];
+  save(); renderAll();
+}
+function renderConfig() {
+  $("config").replaceChildren(...status.channels.map(c => {
+    const on = el("input", {type: "checkbox"}), name = el("input", {type: "text", placeholder: c.name}),
+      pick = el("input", {type: "color"});
+    on.checked = settings[c.i]?.enabled !== false;
+    name.value = settings[c.i]?.name ?? "";
+    pick.value = hex(color(c.i));
+    on.addEventListener("change", () => setting(c.i, "enabled", on.checked ? undefined : false));
+    name.addEventListener("input", () => setting(c.i, "name", name.value.trim() || undefined));
+    pick.addEventListener("input", () => setting(c.i, "color", pick.value));
+    return el("tr", {}, el("td", {}, c.i ? String(c.i) : "REF"), el("td", {}, on), el("td", {}, name),
+      el("td", {class: "num"}, ns(c.delay, false)), el("td", {}, pick));
+  }));
+}
+$("reset").addEventListener("click", () => { settings = {}; save(); renderConfig(); renderAll(); });
+
+async function getJSON(url) { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function loadStatus() {
+  try {
+    const first = !status;
+    status = await getJSON("/api/status");
+    if (first) { renderConfig(); renderCharts(); }
+    renderStatus(); renderStats();
+  }
+  catch (e) { $("status").className = "pill bad"; $("status-text").textContent = "Dashboard unreachable"; }
+}
+async function loadHistory() {
+  lastHistory = Date.now();
+  const r = range;
+  for (const p of document.querySelectorAll(".plot")) p.classList.add("loading");
+  try {
+    const [h, s] = await Promise.all([getJSON("/api/history?range=" + r), getJSON("/api/stability?range=" + r)]);
+    if (r === range) { history = h; stab = s; renderCharts(); renderStats(); if (status) renderStatus(); }
+  } catch (e) {}
+  for (const p of document.querySelectorAll(".plot")) p.classList.remove("loading");
+}
+function seg(id, attr, set) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    for (const x of $(id).querySelectorAll("button")) x.setAttribute("aria-pressed", x === b);
+    set(b.dataset[attr]);
+  });
+}
+seg("range", "r", r => { range = r; $("csv").href = "/api/csv?range=" + r; loadHistory(); });
+seg("dev", "d", d => { dev = d; renderCharts(); });
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderCharts, 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (status) renderConfig(); renderAll(); });
+loadStatus().then(loadHistory);
+setInterval(() => {
+  if (document.hidden) return;
+  loadStatus();
+  if (Date.now() - lastHistory >= Math.max(10000, RANGES[range] / 300 * 1000)) loadHistory();
+}, 2000);
+</script>
+</body>
+</html>
