@@ -6,7 +6,7 @@ A Raspberry Pi that continuously logs a [NetTimeLogic Universal PPS Analyzer](ht
 
 - Raspberry Pi 4 or 5 (wired Ethernet preferred)
 - NetTimeLogic PPS Analyzer (Digilent Arty board with the PPS shield and NetTimeLogic's bitstream), connected over either:
-  - **Ethernet** (Arty A7 only): plain UDP on port 48879 (`0xBEEF`) to the analyzer's IP. It can go through a switch, but keep the Pi and the analyzer on the same subnet. The analyzer's default IP is `192.168.1.128`; if your LAN uses a different subnet, either set the analyzer's IP in NetTimeLogic's app, or give the Pi a second address on its subnet:
+  - **Ethernet** (Arty A7 only): plain UDP on port 48879 (`0xBEEF`) to the analyzer's IP. It can go through a switch, but keep the Pi and the analyzer on the same subnet. The analyzer's default IP is `192.168.1.128`; if your LAN uses a different subnet, either [change the analyzer's IP](#changing-the-analyzers-ip), or give the Pi a second address on its subnet:
 
     ```
     sudo nmcli connection modify "Wired connection 1" +ipv4.addresses 192.168.1.2/24
@@ -70,6 +70,25 @@ sudo systemctl start pps-analyzer
 ```
 
 Check the logger with `journalctl -u pps-analyzer -f`.
+
+## Changing the analyzer's IP
+
+The analyzer reads its IP and MAC from the EEPROM on its shield at power-on, and falls back to `192.168.1.128` (MAC `4e:54:4c:10:00:00`) if it's blank. There's no netmask or gateway setting, so keep it on the same subnet as the logger.
+
+`pps_analyzer_set_ip.py` writes the EEPROM the same way the "Write MAC + IP" button on the Calibrate tab of NetTimeLogic's app does. **It's untested on real hardware**: try it when you can recover with NetTimeLogic's app (USB or a direct cable), before relying on it.
+
+On the Pi, stop the logger first (only one program can talk to the analyzer), and make sure the Pi can reach the analyzer's current IP (e.g. with the second address above). Then, to move the analyzer from `192.168.1.128` to `10.0.2.90`:
+
+```
+sudo systemctl stop pps-analyzer
+cd /opt/pps-analyzer
+python3 pps_analyzer_set_ip.py udp:192.168.1.128             # shows the current MAC and IP
+python3 pps_analyzer_set_ip.py udp:192.168.1.128 10.0.2.90   # writes the new IP and reads it back
+```
+
+Over USB, use `serial:/dev/serial/by-id/...-if01-port0` instead of `udp:...`. If the stored MAC is blank, the script also writes the default MAC, so the analyzer doesn't come up with `ff:ff:ff:ff:ff:ff`; pass `--mac` to set a different one (e.g. if you have more than one analyzer).
+
+Then power-cycle the analyzer, set `pps_analyzer_connection: udp:10.0.2.90` in `config.yml`, and rerun the playbook (which starts the logger again).
 
 ## Credits
 

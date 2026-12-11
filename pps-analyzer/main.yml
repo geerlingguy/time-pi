@@ -43,6 +43,7 @@
         mode: 0644
       loop:
         - pps_analyzer.py
+        - pps_analyzer_set_ip.py
         - index.html
       notify: Restart pps-analyzer
 
