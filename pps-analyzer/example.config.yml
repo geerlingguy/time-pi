@@ -17,6 +17,7 @@ pps_analyzer_inputs:
 pps_analyzer_ntp_servers:
   - time-pi.mmoffice.net iburst prefer
   - time.apple.com iburst
+  - 1.pool.ntp.org iburst
 
 pps_analyzer_port: 80
 # Days of per-second data to keep (about 2 MB/day for 4 inputs; 0 keeps everything).
