@@ -90,6 +90,7 @@ table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 th { font-weight: normal; color: var(--muted); font-size: .8rem; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td.suggest { color: var(--ink); font-weight: bold; background: color-mix(in srgb, var(--warn) 22%, transparent); }
 td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .sw { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; }
 
@@ -155,10 +156,11 @@ footer select { font: inherit; color: var(--ink); background: var(--bg); border:
     <h2>Statistics</h2>
     <div class="scroll">
       <table>
-        <thead><tr><th>Input</th><th>Mean</th><th>σ</th><th>Min</th><th>Max</th><th>Peak-to-peak</th><th>Samples</th><th>Coverage</th><th>Missed pulses</th><th>Delay</th></tr></thead>
+        <thead><tr><th>Input</th><th>Mean</th><th>σ</th><th>Min</th><th>Max</th><th>Peak-to-peak</th><th>Samples</th><th>Coverage</th><th>Missed pulses</th><th>Delay</th><th>Suggested delay</th></tr></thead>
         <tbody id="stats"></tbody>
       </table>
     </div>
+    <p class="note">Suggested delay is the delay that would bring the input's mean offset over the selected range to zero, ± its TDEV at the longest τ. It's highlighted when it differs from the current delay by more than that, after at least 10 minutes of data. It only makes sense if the input should line up with the reference. Set delays in <code>config.yml</code> and rerun the playbook.</p>
   </section>
 </main>
 <main><footer><span id="footer-info"></span><label>Refresh<select id="refresh">
@@ -314,6 +316,17 @@ function renderStatus() {
     el("span", {}, `Logger up ${dur(Math.round(s.now - s.started))}`));
 }
 
+function suggestCell(g) {
+  if (!g) return el("td", {class: "num"}, "—");
+  return el("td", {class: "num" + (g.change ? " suggest" : ""), title: g.change ? "Differs from the current delay" : "Matches the current delay"},
+    `${g.value} ns` + (g.unc != null ? ` ±${g.unc.toFixed(1)}` : ""));
+}
+function suggestion(c, s) {  // delay that zeroes the mean offset, ± TDEV at the longest τ
+  if (!c.i || !s || s.n < 600) return null;
+  const t = stab?.channels[c.i]?.tdev, unc = t?.length ? t[t.length - 1][1] * 1e9 : null;
+  const value = c.delay + Math.round(s.mean);
+  return {value, unc, change: value !== c.delay && (unc == null || Math.abs(s.mean) > unc)};
+}
 function renderStats() {
   const st = history?.stats ?? {}, missed = Object.fromEntries((status?.channels ?? []).map(c => [c.i, c.missed]));
   $("stats").replaceChildren(...enabled().map(c => {
@@ -321,7 +334,7 @@ function renderStats() {
     return el("tr", {}, el("td", {}, el("span", {class: "sw", style: `background:${color(c.i)}`}), c.i ? label(c) : label(c) + " (analyzer sync)"),
       cell(s ? ns(s.mean) : "—"), cell(s ? ns(s.sd, false) : "—"), cell(s ? ns(s.min) : "—"), cell(s ? ns(s.max) : "—"),
       cell(s ? ns(s.max - s.min, false) : "—"), cell(s ? s.n.toLocaleString() : "—"), cell(s ? (Math.min(1, s.coverage) * 100).toFixed(1) + "%" : "—"),
-      cell(String(missed[c.i] ?? 0)), cell(c.delay + " ns"));
+      cell(String(missed[c.i] ?? 0)), cell(c.delay + " ns"), suggestCell(suggestion(c, s)));
   }));
 }
 
