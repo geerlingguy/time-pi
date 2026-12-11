@@ -13,8 +13,10 @@ pps_analyzer_inputs:
   - {name: PPS 1, delay: 0}
   - {name: PPS 2, delay: 0}
 
-# Rows are timestamped with the Pi's clock, synced with chrony to this NTP server.
-pps_analyzer_ntp_server: time-pi.mmoffice.net
+# Rows are timestamped with the Pi's clock, synced with chrony to these NTP servers.
+pps_analyzer_ntp_servers:
+  - time-pi.mmoffice.net iburst prefer
+  - time.apple.com iburst
 
 pps_analyzer_port: 80
 # Days of per-second data to keep (about 2 MB/day for 4 inputs; 0 keeps everything).
