@@ -91,8 +91,9 @@ phc2sys_clock: 'CLOCK_REALTIME'
 phc2sys_source: '/dev/ptp0'
 phc2sys_extra_opts: '-O -37'  # PHC is TAI, system clock is UTC: offset = -(TAI-UTC)
 
-# chronytop TUI dashboard (https://github.com/geerlingguy/chronytop).
+# chronytop TUI dashboard (https://github.com/geerlingguy/chronytop), latest stable release.
 chronytop_install: true
+# chronytop_version: v0.7.1  # pin a release instead
 
 # Public status page (GNSS, PHC/system offsets, chrony sources). See time-status/README.md.
 time_status_enabled: false

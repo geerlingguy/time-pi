@@ -9,8 +9,10 @@
     group: root
     mode: 0755
   vars:
-    chronytop_release: "{{ chronytop_version | default('v0.7.1') }}"
-    chronytop_url: "https://github.com/geerlingguy/chronytop/releases/download/{{ chronytop_release }}"
+    # 'latest' is the newest stable (non-prerelease) release; set chronytop_version (e.g. v0.7.1) to pin one.
+    chronytop_release: "{{ chronytop_version | default('latest') }}"
+    chronytop_path: "{{ 'latest/download' if chronytop_release == 'latest' else 'download/' + chronytop_release }}"
+    chronytop_url: "https://github.com/geerlingguy/chronytop/releases/{{ chronytop_path }}"
     chronytop_arch:
       x86_64: amd64
       aarch64: arm64

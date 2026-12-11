@@ -75,6 +75,10 @@
         mode: 0644
       notify: Restart pps-analyzer
 
+    - name: Install chronytop dashboard.
+      ansible.builtin.include_tasks: ../tasks/chronytop.yml
+      when: chronytop_install | default(true)
+
     - name: Ensure pps-analyzer is running.
       ansible.builtin.systemd_service:
         name: pps-analyzer

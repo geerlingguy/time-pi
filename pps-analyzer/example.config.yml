@@ -19,6 +19,9 @@ pps_analyzer_ntp_servers:
   - time.apple.com iburst
   - 1.pool.ntp.org iburst
 
+# chronytop TUI dashboard (latest stable release); set chronytop_version to pin one.
+chronytop_install: true
+
 pps_analyzer_port: 80
 # Days of per-second data to keep (about 2 MB/day for 4 inputs; 0 keeps everything).
 pps_analyzer_retention_days: 365
