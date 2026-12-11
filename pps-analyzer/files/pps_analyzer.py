@@ -435,10 +435,8 @@ def api_status():
                       "missed": s["missed"][i]} for i, c in enumerate(cfg["channels"])]
     for k in ("last", "last_ts", "missed"):
         del s[k]
-    try:
-        s["db_bytes"] = os.path.getsize(DB_PATH)
-    except OSError:
-        s["db_bytes"] = None
+    # Recent rows sit in the WAL file until SQLite checkpoints them into the main file.
+    s["db_bytes"] = sum(os.path.getsize(f) for f in (DB_PATH, DB_PATH + "-wal") if os.path.exists(f)) or None
     s["now"] = now
     s["retention_days"] = int(cfg.get("retention_days", 0))
     return s
