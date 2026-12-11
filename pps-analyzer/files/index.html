@@ -49,6 +49,9 @@ header p { margin: .1rem 0 0; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
 .chart { margin: 1rem 0 1.5rem; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+.dl { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; }
+.chart .legend { margin-top: .3rem; }
 .chart .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; align-items: baseline; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .8rem; color: var(--muted); }
 .legend button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -65,16 +68,21 @@ header p { margin: .1rem 0 0; }
 .tip .t { color: var(--muted); }
 .note { font-size: .8rem; color: var(--muted); margin: .3rem 0 0; }
 
-.config { margin-top: 1.25rem; }
-.config summary { cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: .4rem; }
-.config summary:hover { color: var(--ink); }
-.config summary svg { width: 1rem; height: 1rem; }
-.config table { margin-top: .5rem; }
+.config { margin-top: 1rem; border: 1px solid var(--line); border-radius: 5px; }
+.config-head { display: flex; align-items: center; gap: .5rem; width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: .6rem .8rem; cursor: pointer; text-align: left; }
+.config-head svg { width: 1rem; height: 1rem; flex: none; }
+.config-head .tri { width: .7rem; height: .7rem; color: var(--muted); transition: transform .3s ease; }
+.config.open .config-head .tri { transform: rotate(90deg); }
+.config-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+.config.open .config-body { grid-template-rows: 1fr; }
+.config-body > div { overflow: hidden; visibility: hidden; transition: visibility .3s; }
+.config.open .config-body > div { visibility: visible; }
+.config-inner { padding: 0 .8rem .8rem; }
 .config th, .config td { text-align: left; }
 .config input[type=text] { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 4px; padding: .1rem .4rem; width: 100%; min-width: 10rem; }
 .config input[type=color] { width: 2.5rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
 .config input[type=checkbox] { width: 1rem; height: 1rem; }
-.config button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: .15rem .6rem; cursor: pointer; }
+.config-inner button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: .15rem .6rem; cursor: pointer; }
 
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
@@ -99,8 +107,9 @@ footer { margin-top: 2.5rem; padding: 1rem 0 2rem; border-top: .4rem dotted var(
 
   <div class="tiles" id="tiles"></div>
 
-  <details class="config">
-    <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuration</summary>
+  <section class="config" id="config-box">
+    <button class="config-head" id="config-toggle" type="button" aria-expanded="false" aria-controls="config-body"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1l6 4-6 4z" fill="currentColor"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuration</button>
+    <div class="config-body" id="config-body"><div><div class="config-inner">
     <div class="scroll">
       <table>
         <thead><tr><th>Channel ID</th><th>Enabled</th><th>Name</th><th>Offset</th><th>Color</th></tr></thead>
@@ -108,20 +117,19 @@ footer { margin-top: 2.5rem; padding: 1rem 0 2rem; border-top: .4rem dotted var(
       </table>
     </div>
     <p class="note">These settings only change how this browser shows the data; every channel is still logged. Offsets (cable delays) are set with <code>pps_analyzer_reference</code> and <code>pps_analyzer_inputs</code> in the playbook's <code>config.yml</code>. <button id="reset" type="button">Reset to defaults</button></p>
-  </details>
+    </div></div></div>
+  </section>
 
   <div class="bar">
     <h2>History</h2>
-    <span>
-      <span class="seg" id="range">
+    <span class="seg" id="range">
         <button data-r="1h" aria-pressed="false">1h</button><button data-r="6h" aria-pressed="false">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d" aria-pressed="false">7d</button><button data-r="30d" aria-pressed="false">30d</button>
-      </span>
-      <a id="csv" href="/api/csv?range=24h">Download CSV</a>
     </span>
   </div>
 
   <section class="chart">
-    <div class="head"><h2>Offset from reference</h2><div class="legend" id="legend-offset"></div></div>
+    <div class="head"><h2>Offset from reference</h2><span class="dl">Download <span class="seg" data-chart="offset"><button data-f="svg">SVG</button><button data-f="png">PNG</button><button data-f="csv">CSV</button></span></span></div>
+    <div class="legend" id="legend-offset"></div>
     <div class="plot" id="plot-offset"></div>
     <p class="note">Mean per point, with the min–max range shaded. Positive means the input's pulse comes after the reference's. Click a name to hide it.</p>
   </section>
@@ -129,10 +137,13 @@ footer { margin-top: 2.5rem; padding: 1rem 0 2rem; border-top: .4rem dotted var(
   <section class="chart">
     <div class="head">
       <h2>Stability</h2>
-      <span class="seg" id="dev"><button data-d="adev" aria-pressed="true">ADEV</button><button data-d="mdev" aria-pressed="false">MDEV</button><button data-d="tdev" aria-pressed="false">TDEV</button></span>
+      <span class="tools">
+        <span class="seg" id="dev"><button data-d="adev" aria-pressed="true">ADEV</button><button data-d="mdev" aria-pressed="false">MDEV</button><button data-d="tdev" aria-pressed="false">TDEV</button></span>
+        <span class="dl">Download <span class="seg" data-chart="dev"><button data-f="svg">SVG</button><button data-f="png">PNG</button><button data-f="csv">CSV</button></span></span>
+      </span>
     </div>
-    <div class="plot" id="plot-dev"></div>
     <div class="legend" id="legend-dev"></div>
+    <div class="plot" id="plot-dev"></div>
     <p class="note" id="dev-note"></p>
   </section>
 
@@ -373,8 +384,83 @@ function seg(id, attr, set) {
     set(b.dataset[attr]);
   });
 }
-seg("range", "r", r => { range = r; $("csv").href = "/api/csv?range=" + r; loadHistory(); });
+seg("range", "r", r => { range = r; loadHistory(); });
 seg("dev", "d", d => { dev = d; renderCharts(); });
+$("config-toggle").addEventListener("click", () => {
+  const open = $("config-box").classList.toggle("open");
+  $("config-toggle").setAttribute("aria-expanded", open);
+});
+
+// --- downloads ---
+const CHARTS = {offset: ["plot-offset", "legend-offset", () => "Offset from reference"], dev: ["plot-dev", "legend-dev", () => DEV[dev][0]]};
+function stamp() { return new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-"); }
+function save(blob, name) {
+  const a = el("a", {href: URL.createObjectURL(blob), download: name});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function chartSVG(key) {  // standalone copy of a chart, with title and legend, and CSS colors baked in
+  const [plotId, legendId, title] = CHARTS[key], src = $(plotId).querySelector("svg");
+  if (!src) return null;
+  const ns = "http://www.w3.org/2000/svg", font = "Helvetica, Arial, sans-serif", P = 16, ink = cssVar("--ink"), muted = cssVar("--muted");
+  const W = src.width.baseVal.value, H = src.height.baseVal.value, out = document.createElementNS(ns, "svg");
+  const add = (parent, tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; parent.append(n); return n; };
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = `12px ${font}`;
+  const bg = add(out, "rect", {width: "100%", height: "100%", fill: cssVar("--bg")});
+  add(out, "text", {x: P, y: P + 18, "font-family": font, "font-size": 18, fill: ink}, `${title()} (last ${range})`);
+  let x = P, y = P + 40;
+  for (const b of $(legendId).querySelectorAll("button[aria-pressed=true]")) {
+    const name = b.textContent, w = 22 + measure.measureText(name).width + 16;
+    if (x + w > W + P && x > P) { x = P; y += 18; }
+    add(out, "rect", {x, y: y - 5, width: 14, height: 3, fill: b.querySelector(".key").style.background});
+    add(out, "text", {x: x + 20, y, "font-family": font, "font-size": 12, fill: muted}, name);
+    x += w;
+  }
+  const g = add(out, "g", {transform: `translate(${P},${y + 14})`});
+  for (const n of [...src.cloneNode(true).childNodes]) {
+    if (n.getAttribute?.("visibility") === "hidden") continue;  // hover crosshair
+    if (n.tagName === "text") {
+      const sup = n.classList.contains("sup");
+      n.removeAttribute("class");
+      n.setAttribute("fill", muted);
+      n.setAttribute("font-size", sup ? 12 : 11);
+      n.setAttribute("font-family", sup ? font : "Menlo, Consolas, monospace");
+    }
+    g.append(n);
+  }
+  const w = W + 2 * P, h = y + 14 + H + P;
+  out.setAttribute("xmlns", ns); out.setAttribute("width", w); out.setAttribute("height", h); out.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  bg.setAttribute("width", w); bg.setAttribute("height", h);
+  return {text: new XMLSerializer().serializeToString(out), w, h};
+}
+function devCSV() {
+  const series = enabled().filter(c => !hidden.has(c.i) && stab?.channels[c.i]?.[dev]?.length);
+  const taus = [...new Set(series.flatMap(c => stab.channels[c.i][dev].map(p => p[0])))].sort((a, b) => a - b);
+  const rows = taus.map(t => [t, ...series.map(c => stab.channels[c.i][dev].find(p => p[0] === t)?.[1] ?? "")].join(";"));
+  return [["tau_s", ...series.map(c => label(c).replace(/;/g, ","))].join(";"), ...rows].join("\n") + "\n";
+}
+function download(key, format) {
+  const name = `pps-analyzer-${key === "dev" ? dev : "offset"}-${stamp()}-${range}`;
+  if (format === "csv") {
+    if (key === "offset") el("a", {href: "/api/csv?range=" + range}).click();
+    else save(new Blob([devCSV()], {type: "text/csv"}), name + ".csv");
+    return;
+  }
+  const svg = chartSVG(key);
+  if (!svg) return;
+  if (format === "svg") { save(new Blob([svg.text], {type: "image/svg+xml"}), name + ".svg"); return; }
+  const img = new Image();
+  img.onload = () => {
+    const c = el("canvas", {width: svg.w * 2, height: svg.h * 2}), x = c.getContext("2d");
+    x.scale(2, 2); x.drawImage(img, 0, 0);
+    c.toBlob(b => save(b, name + ".png"));
+  };
+  img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg.text)));  // CSP allows data: images only
+}
+for (const s of document.querySelectorAll("[data-chart]"))
+  s.addEventListener("click", e => { const b = e.target.closest("button"); if (b) download(s.dataset.chart, b.dataset.f); });
+
 let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderCharts, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (status) renderConfig(); renderAll(); });

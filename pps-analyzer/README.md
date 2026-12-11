@@ -42,10 +42,10 @@ All eight inputs and the reference are logged, whether or not anything is plugge
 - **Offset from reference:** mean per point, with the min/max shaded, over 1h to 30d. Click a name in the legend to hide it.
 - **Stability:** overlapping ADEV, MDEV and TDEV from the 1 s phase data, at τ = 1, 2, 5, 10, … s, up to a fifth of the data in the range. Gaps only drop the terms they overlap.
 - **Statistics:** mean, σ, min, max, peak-to-peak, coverage, and missed pulses (from the analyzer's event counters) per input.
-- **Configuration** (the ⚙ section): show or hide each input, and change its name and color. These are saved in your browser only, and don't change what's logged. The offsets (cable delays) shown there are set in `config.yml`.
-- **Download CSV:** the raw per-second offsets for the selected range, in the same format as NetTimeLogic's app logs (`;`-separated, `-` for no pulse), with UTC timestamps. It drops into [Clock Stability Lab](https://github.com/geerlingguy/random) or other tools that read those logs.
+- **Configuration** (the ⚙ box, click to expand): show or hide each input, and change its name and color. These are saved in your browser only, and don't change what's logged. The offsets (cable delays) shown there are set in `config.yml`.
+- **Download SVG | PNG | CSV** (on each chart): the chart as an image, with its title and legend. The offset chart's CSV is the raw per-second offsets for the selected range, in the same format as NetTimeLogic's app logs (`;`-separated, `-` for no pulse), with UTC timestamps. It drops into [Clock Stability Lab](https://github.com/geerlingguy/random) or other tools that read those logs. The stability chart's CSV has one row per τ and a column per shown input.
 
-The JSON behind it is at `/api/status`, `/api/history?range=24h`, and `/api/stability?range=24h` (ranges: `1h`, `6h`, `24h`, `7d`, `30d`); the CSV is at `/api/csv?range=24h`.
+The JSON behind it is at `/api/status`, `/api/history?range=24h`, and `/api/stability?range=24h` (ranges: `1h`, `6h`, `24h`, `7d`, `30d`); the raw CSV is at `/api/csv?range=24h`.
 
 ## How offsets are calculated
 
