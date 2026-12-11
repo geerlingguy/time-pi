@@ -2,6 +2,8 @@
 
 A Raspberry Pi that continuously logs a [NetTimeLogic Universal PPS Analyzer](https://www.nettimelogic.com/tools-pps-analyzer.php) and serves a dashboard with offset history, ADEV/MDEV/TDEV, and statistics. It replaces NetTimeLogic's desktop app for long-running measurements.
 
+<p align="center"><img alt="PPS Analyzer dashboard" src="/resources/pps-analyzer-dashboard.png" height="auto" width="500"></p>
+
 ## Hardware
 
 - Raspberry Pi 4 or 5 (wired Ethernet preferred)
