@@ -125,6 +125,13 @@ footer select { font: inherit; color: var(--ink); background: var(--bg); border:
     </div></div></div>
   </section>
 
+  <section class="chart" id="live-box" hidden>
+    <div class="head"><h2>Live offset</h2><span class="muted" id="live-state">Connecting…</span></div>
+    <div class="legend" id="legend-live"></div>
+    <div class="plot" id="plot-live"></div>
+    <p class="note">Every second for the last 5 minutes, streamed as each second is finished (about 2 s behind).</p>
+  </section>
+
   <div class="bar">
     <h2 class="vh">History</h2>
     <span class="seg" id="range">
@@ -164,7 +171,7 @@ footer select { font: inherit; color: var(--ink); background: var(--bg); border:
   </section>
 </main>
 <main><footer><span id="footer-info"></span><label>Refresh<select id="refresh">
-  <option value="2">every 2 s</option><option value="5">every 5 s</option><option value="10">every 10 s</option><option value="30">every 30 s</option><option value="60">every minute</option><option value="0">off</option>
+  <option value="live">live (every second)</option><option value="2">every 2 s</option><option value="5">every 5 s</option><option value="10">every 10 s</option><option value="30">every 30 s</option><option value="60">every minute</option><option value="0">off</option>
 </select></label></footer></main>
 <script>
 const $ = id => document.getElementById(id);
@@ -338,8 +345,16 @@ function renderStats() {
   }));
 }
 
+function renderLive() {
+  if (!liveRows.length) return;
+  const chans = enabled(), shown = chans.filter(c => !hidden.has(c.i)), t1 = liveRows[liveRows.length - 1][0];
+  legend("legend-live", chans);
+  plot($("plot-live"), shown.map(c => ({i: c.i, name: label(c), pts: liveRows.filter(r => r[c.i + 1] != null).map(r => [r[0], r[c.i + 1], r[c.i + 1], r[c.i + 1]])}))
+    .filter(s => s.pts.length), t1 - LIVE_SECONDS, t1, 1.5);
+}
 function renderCharts() {
   const chans = enabled(), shown = chans.filter(c => !hidden.has(c.i));
+  renderLive();
   legend("legend-offset", chans);
   legend("legend-dev", chans);
   if (history) plot($("plot-offset"), shown.filter(c => history.series[c.i]).map(c => ({i: c.i, name: label(c), pts: history.series[c.i]})), history.since, history.now, history.step * 2.5);
@@ -484,24 +499,42 @@ let resizeTimer;
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderCharts, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (status) renderConfig(); renderAll(); });
 loadStatus().then(loadHistory);
-const REFRESH = "pps-analyzer-refresh";  // seconds between status polls, 0 for off
-let refreshTimer;
+const REFRESH = "pps-analyzer-refresh";  // seconds between status polls, 0 for off, or "live"
+const LIVE_SECONDS = 300;
+let refreshTimer, liveSource = null, liveRows = [];
+function onLiveRow(r) {
+  liveRows.push(r);
+  while (liveRows.length && liveRows[0][0] <= r[0] - LIVE_SECONDS) liveRows.shift();
+  if (status) for (const c of status.channels) if (r[c.i + 1] != null) { c.last = r[c.i + 1]; c.active = true; }
+}
+function setLive(on) {
+  $("live-box").hidden = !on;
+  if (liveSource) { liveSource.close(); liveSource = null; }
+  if (!on) { liveRows = []; return; }
+  liveSource = new EventSource("/api/stream");  // reconnects on its own
+  liveSource.addEventListener("backlog", e => { liveRows = []; JSON.parse(e.data).forEach(onLiveRow); renderLive(); });
+  liveSource.onmessage = e => { onLiveRow(JSON.parse(e.data)); renderLive(); if (status) renderStatus(); };
+  liveSource.onopen = () => $("live-state").textContent = "Streaming";
+  liveSource.onerror = () => $("live-state").textContent = "Reconnecting…";
+}
 function poll() {
   if (document.hidden) return;
   loadStatus();
   if (Date.now() - lastHistory >= Math.max(10000, RANGES[range] / 300 * 1000)) loadHistory();
 }
-function setRefresh(sec) {
+function setRefresh(value) {
   clearInterval(refreshTimer);
+  setLive(value === "live");
+  const sec = value === "live" ? 5 : +value;  // live still polls connection status and history
   if (sec > 0) refreshTimer = setInterval(poll, sec * 1000);
 }
 try { $("refresh").value = localStorage.getItem(REFRESH) ?? "2"; } catch (e) {}
 if (!$("refresh").value) $("refresh").value = "2";
 $("refresh").addEventListener("change", () => {
   try { localStorage.setItem(REFRESH, $("refresh").value); } catch (e) {}
-  setRefresh(+$("refresh").value);
+  setRefresh($("refresh").value);
 });
-setRefresh(+$("refresh").value);
+setRefresh($("refresh").value);
 </script>
 </body>
 </html>

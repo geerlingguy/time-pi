@@ -72,4 +72,5 @@ jobs:
             curl -sf "http://localhost:8081/api/$api" | python3 -m json.tool > /dev/null
           done
           curl -sf "http://localhost:8081/api/csv?range=1h" | grep -q '^Timestamp;Reference;PPS 1'
+          (curl -sN --max-time 2 http://localhost:8081/api/stream || true) | grep -q '^event: backlog'
           test "$(curl -so /dev/null -w '%{http_code}' 'http://localhost:8081/api/history?range=x')" = 404

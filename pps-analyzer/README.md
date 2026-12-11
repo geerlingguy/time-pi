@@ -43,10 +43,10 @@ All eight inputs and the reference are logged, whether or not anything is plugge
 - **Stability:** overlapping ADEV, MDEV and TDEV from the 1 s phase data, at τ = 1, 2, 5, 10, … s, up to a fifth of the data in the range. Gaps only drop the terms they overlap.
 - **Statistics:** mean, σ, min, max, peak-to-peak, coverage, and missed pulses (from the analyzer's event counters) per input, plus a suggested delay: the delay that would bring the input's mean offset over the selected range to zero, ± its TDEV at the longest τ. It's highlighted when it differs from the current delay by more than that (after 10 minutes of data). It assumes the input should line up with the reference, so don't apply it to a source with a real offset you want to measure.
 - **Configuration** (the ⚙ box, click to expand): show or hide each input, and change its name and color. These are saved in your browser only, and don't change what's logged. The offsets (cable delays) shown there are set in `config.yml`.
-- **Refresh** (at the bottom): how often the page updates, every 2 s by default, or off. Saved in your browser.
+- **Refresh** (at the bottom): how often the page updates, every 2 s by default, or off. Saved in your browser. **Live** streams each second to the browser as it's logged (about 2 s behind): the tiles update every second, and a live chart of the last 5 minutes appears above the history charts.
 - **Download SVG | PNG | CSV** (on each chart): the chart as an image, with its title and legend. The offset chart's CSV is the raw per-second offsets for the selected range, in the same format as NetTimeLogic's app logs (`;`-separated, `-` for no pulse), with UTC timestamps. It drops into [Clock Stability Lab](https://github.com/geerlingguy/random) or other tools that read those logs. The stability chart's CSV has one row per τ and a column per shown input.
 
-The JSON behind it is at `/api/status`, `/api/history?range=24h`, and `/api/stability?range=24h` (ranges: `1h`, `6h`, `24h`, `7d`, `30d`); the raw CSV is at `/api/csv?range=24h`.
+The live stream is server-sent events at `/api/stream` (up to 8 at once). The JSON behind the rest is at `/api/status`, `/api/history?range=24h`, and `/api/stability?range=24h` (ranges: `1h`, `6h`, `24h`, `7d`, `30d`); the raw CSV is at `/api/csv?range=24h`.
 
 ## How offsets are calculated
 

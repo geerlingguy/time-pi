@@ -12,12 +12,14 @@ and Sven Meier) and Library/UniversalPpsAnalyzer/PpsTab.
 """
 
 import base64
+import collections
 import contextlib
 import datetime
 import hashlib
 import json
 import math
 import os
+import queue
 import re
 import select
 import socket
@@ -39,6 +41,8 @@ UDP_MIN = 18        # analyzer expects commands padded with NULs to this length
 BAUDS = (1000000, 500000, 460800, 115200)  # what NetTimeLogic's GUI tries
 POLL = 0.2          # seconds between interrupt flag polls
 FLUSH = 10          # seconds between DB commits
+LIVE_BACKLOG = 300  # seconds of rows a new live stream starts with
+MAX_STREAMS = 8
 CHANNELS = 9        # reference + 8 inputs
 WINDOWS = {"1h": 3600, "6h": 6 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 POINTS = 600        # target buckets per history chart
@@ -60,6 +64,8 @@ lock = threading.Lock()
 live = {"connected": False, "link": "", "version": None, "error": None, "started": time.time(),
         "last": [None] * CHANNELS, "last_ts": [None] * CHANNELS, "missed": [0] * CHANNELS, "rows": 0}
 cache = {}
+live_rows = collections.deque(maxlen=LIVE_BACKLOG)
+streams = set()  # one queue per open /api/stream
 cache_lock = threading.Lock()
 state = {"page": b"", "csp": "", "cfg": {}}
 
@@ -248,6 +254,7 @@ class Recorder:
             ref = raw[0]
             row = [ref] + [None if v is None or ref is None else v - ref for v in raw[1:]]
             self.rows.append((ts, *row))
+            publish((ts, *row))
             with lock:
                 for i, v in enumerate(row):
                     if v is not None:
@@ -264,6 +271,14 @@ class Recorder:
             with self.db:
                 self.db.execute("DELETE FROM samples WHERE ts < ?", (int(time.time()) - days * 86400,))
             self.last_prune = time.monotonic()
+
+
+def publish(row):
+    with lock:
+        live_rows.append(row)
+        for q in streams:
+            with contextlib.suppress(queue.Full):  # a stalled browser just misses rows
+                q.put_nowait(row)
 
 
 def setup(link, chans):
@@ -498,6 +513,8 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/stability" and span:
                 self.send(200, cached(f"s{span}", max(30, span // 1440), lambda: to_json(api_stability(span))),
                           "application/json")
+            elif url.path == "/api/stream":
+                self.stream()
             elif url.path == "/api/csv" and span:
                 name = time.strftime("pps-analyzer-%Y%m%d-%H%M", time.gmtime()) + f"-{q.get('range', '24h')}.csv"
                 self.close_connection = True
@@ -516,6 +533,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(500, b"Internal error\n", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET
+
+    def stream(self):
+        """Server-sent events: the recent backlog, then each second's row as it's finished."""
+        q = queue.Queue(maxsize=600)
+        with lock:
+            if len(streams) >= MAX_STREAMS:
+                self.send(503, b"Too many live streams\n", "text/plain; charset=utf-8")
+                return
+            streams.add(q)
+            backlog = list(live_rows)
+        try:
+            self.close_connection = True
+            self.headers_for(200, "text/event-stream")
+            if self.command == "HEAD":
+                return
+            self.wfile.write(b"event: backlog\ndata: " + to_json(backlog) + b"\n\n")
+            while True:
+                try:
+                    self.wfile.write(b"data: " + to_json(q.get(timeout=15)) + b"\n\n")
+                except queue.Empty:
+                    self.wfile.write(b": ping\n\n")  # keeps proxies and the browser from timing out
+        finally:
+            with lock:
+                streams.discard(q)
 
     def log_message(self, format, *args):  # pylint: disable=redefined-builtin
         pass
@@ -538,6 +579,7 @@ def main():
     db.execute("PRAGMA journal_mode=WAL")
     db.execute(SCHEMA)
     live["rows"] = db.execute("SELECT COUNT(*) FROM samples").fetchone()[0]
+    live_rows.extend(db.execute(SELECT_ALL, (int(time.time()) - LIVE_BACKLOG,)).fetchall())
     threading.Thread(target=logger, args=(db,), daemon=True).start()
     server = ThreadingHTTPServer((cfg.get("bind", ""), int(cfg.get("port", 80))), Handler)
     server.daemon_threads = True
