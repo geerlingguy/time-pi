@@ -30,7 +30,7 @@ Only one program can talk to the analyzer at a time, so close NetTimeLogic's app
 
 4. Open `http://pps-pi.mmoffice.net/` (or your Pi's hostname).
 
-The playbook applies [`geerlingguy.security`](https://github.com/geerlingguy/ansible-role-security) and [`geerlingguy.firewall`](https://github.com/geerlingguy/ansible-role-firewall), with only SSH and the dashboard port open, and without automatic reboots, so updates don't interrupt logging. It then installs the logger as the `pps-analyzer` systemd service.
+The playbook applies [`geerlingguy.security`](https://github.com/geerlingguy/ansible-role-security) and [`geerlingguy.firewall`](https://github.com/geerlingguy/ansible-role-firewall), with only SSH and the dashboard port open, and without automatic reboots, so updates don't interrupt logging. [`geerlingguy.ntp`](https://github.com/geerlingguy/ansible-role-ntp) sets up chrony to sync the Pi's clock to `pps_analyzer_ntp_servers` (the Time Pi by default, with `time.apple.com` and `1.pool.ntp.org` as backups; the Time Pi must allow the Pi in its `chrony_allow`), and sets the timezone to UTC. It then installs the logger as the `pps-analyzer` systemd service.
 
 To change the default input names, cable delays, or the connection, edit `config.yml` and rerun the playbook.
 
@@ -57,7 +57,7 @@ The analyzer timestamps each PPS edge against its own clock, which it synchroniz
 
 If the reference pulse is missing for a second, the inputs aren't stored for that second.
 
-The logger polls each input's timestamp-ready flag 5 times a second, and timestamps rows with the Pi's clock, rounded to the second (the analyzer's own seconds count isn't UTC).
+The logger polls each input's timestamp-ready flag 5 times a second, and timestamps rows with the Pi's clock, rounded to the second (the analyzer's own seconds count isn't UTC). Check the Pi's sync with `chronyc tracking`.
 
 ## Data
 
