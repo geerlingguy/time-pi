@@ -10,7 +10,7 @@ Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLi
 | --- | --- |
 | PHC vs GPS PPS offset, servo state, frequency | `ts2phc` log lines in the journal (needs `ts2phc_logging_level: 6`, the default) |
 | System clock vs PHC offset | `phc2sys` log lines (needs `phc2sys_logging_level: 6`), or chrony's PHC refclock (`chronyc sources`, every 15 s) when `chrony_discipline_clock: true` |
-| Fix, satellites, C/N₀, DOP, GPS−UTC | `gpsd` JSON on `localhost:2947` |
+| Fix, satellites, C/N₀, DOP, GPS−UTC | `gpsd` JSON on `localhost:2947` (PDOP shows as "TIME mode" when gpsd reports 99.99, i.e. a timing receiver at a fixed position) |
 | Constellation time offsets (GPS, Galileo, GLONASS, BeiDou vs UTC(k); Galileo and GLONASS vs GPS) | Median of each healthy satellite's broadcast value in [Galmon](https://galmon.eu)'s `svs.json`, polled every 15 minutes |
 | UTC minus each GNSS's broadcast UTC, after the fact | The last day in Section 4 of the latest [BIPM Circular T](https://www.bipm.org/en/time-ftp/circular-t) (monthly), checked every 6 hours |
 | Stratum, reference, other NTP servers | `chronyc -h 127.0.0.1` `tracking`, `sources`, `sourcestats` (unprivileged UDP monitoring port); servers configured by hostname show that name (`chronyc -N`), pool members show their IP |

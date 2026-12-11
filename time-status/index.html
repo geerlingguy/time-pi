@@ -223,6 +223,7 @@ const HELP = {
   cno: "Average signal strength of the satellites in use. Over 40 dB-Hz is strong; under 30 is weak.",
   tdop: "Time dilution of precision: how well the satellites' spread across the sky helps pin down time. Lower is better; under 1 is great.",
   pdop: "Position dilution of precision: the same idea for position. Lower is better; under 2 is great.",
+  timemode: "The receiver is in TIME mode: its antenna position was surveyed once and fixed, so it only solves for time and doesn't report a position dilution (PDOP).",
   stratum: "How many steps this clock is from a reference clock. 1 means it's tied directly to one (GPS).",
   ref: "ref is the source chrony follows (LOCL = the Pi's own clock, kept on GPS time by phc2sys). leap says whether a leap second is coming.",
   vsNtp: "The middle value of this clock's offset from the other NTP servers chrony checks (skipping unreachable ones and falsetickers). Network delays make a few ms normal.",
@@ -300,6 +301,8 @@ function clockSub() {
 }
 
 // --- tiles ---
+// gpsd reports PDOP 99.99 when there's no position solution, e.g. a u-blox timing receiver in TIME mode.
+function timeMode(g) { return g.pdop >= 99 && g.tdop != null && g.tdop < 99; }
 function tile(label, value, sub, labelHelp, subHelp) {
   return el("div", {class: "tile"}, el("div", {class: "label"}, tip(label, labelHelp)), el("div", {class: "value"}, value),
     el("div", {class: "sub muted"}, subHelp ? tip(sub, subHelp) : sub));
@@ -317,7 +320,7 @@ function renderTiles(s) {
     tile("Locked for", locked != null ? dur(locked) : "—", (locked != null ? "" : s.status_text + " · ") + (st["30d"].minutes < 0.9 * 43200 ? `${pct(st["30d"].avail)} of ${dur(st["30d"].minutes * 60)} recorded` : "30 days: " + pct(st["30d"].avail)), HELP.lockedFor, HELP.avail30),
     tile("Satellites", `${g.used} / ${g.seen}`, `${fix} · used / tracked`, HELP.sats, HELP.fix),
     tile("Signal", g.cno != null ? g.cno.toFixed(1) + " dB-Hz" : "—", "mean C/N₀ of used satellites", HELP.cno),
-    tile("Dilution", g.tdop != null ? "TDOP " + g.tdop.toFixed(2) : "—", g.pdop != null ? "PDOP " + g.pdop.toFixed(2) : "\u00a0", HELP.tdop, g.pdop != null && HELP.pdop),
+    tile("Dilution", g.tdop != null ? "TDOP " + g.tdop.toFixed(2) : "—", timeMode(g) ? "TIME mode · fixed position" : g.pdop != null ? "PDOP " + g.pdop.toFixed(2) : "\u00a0", HELP.tdop, timeMode(g) ? HELP.timemode : g.pdop != null && HELP.pdop),
     tile("Stratum", c ? String(c.stratum) : "—", c ? `ref ${c.ref} · leap ${c.leap.toLowerCase()}` : "chrony not responding", HELP.stratum, c && HELP.ref),
     tile("PHC frequency", fresh(phc) ? (phc.freq > 0 ? "+" : "") + phc.freq + " ppb" : "—",
          s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
@@ -363,7 +366,8 @@ function renderConstellations(s) {
   if (rows.length === 1) rows.push(row([el("td", {colspan: 4, class: "muted"}, "No satellite data from gpsd")]));
   $("constellations").replaceChildren(...rows);
   const g = s.gnss, parts = [];
-  if (g.pdop != null) parts.push(`PDOP ${g.pdop.toFixed(2)}`);
+  if (timeMode(g)) parts.push("TIME mode (fixed position)");
+  else if (g.pdop != null) parts.push(`PDOP ${g.pdop.toFixed(2)}`);
   if (g.tdop != null) parts.push(`TDOP ${g.tdop.toFixed(2)}`);
   if (g.leap != null) parts.push(`GPS−UTC ${g.leap} s`);
   $("gnss-sub").textContent = parts.join(" · ");
