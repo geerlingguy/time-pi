@@ -42,7 +42,6 @@ FLUSH = 10          # seconds between DB commits
 CHANNELS = 9        # reference + 8 inputs
 WINDOWS = {"1h": 3600, "6h": 6 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 POINTS = 600        # target buckets per history chart
-MAX_CONN = 16
 
 # Timestamper (TSU) registers; TSU n is at 0x10000000 * (n + 1), TSU 0 is the reference input.
 REG_CONTROL, REG_STATUS, REG_VERSION = 0x00, 0x04, 0x0C
@@ -463,23 +462,6 @@ def to_json(obj):
     return json.dumps(obj, allow_nan=False, separators=(",", ":")).encode()
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
-    slots = threading.BoundedSemaphore(MAX_CONN)
-
-    def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):  # pylint: disable=consider-using-with
-            self.shutdown_request(request)
-            return
-        super().process_request(request, client_address)
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            self.slots.release()
-
-
 class Handler(BaseHTTPRequestHandler):
     server_version = "pps-analyzer"
     timeout = 60
@@ -526,14 +508,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk)
             else:
                 self.send(404, b"Not found\n", "text/plain; charset=utf-8")
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+        except OSError:  # client went away
             pass
         except Exception as e:  # pylint: disable=broad-exception-caught
-            log(f"http: {type(e).__name__}: {e}")
-            try:
+            log(f"http: {e!r}")
+            with contextlib.suppress(OSError):
                 self.send(500, b"Internal error\n", "text/plain; charset=utf-8")
-            except OSError:
-                pass
 
     do_HEAD = do_GET
 
@@ -559,7 +539,8 @@ def main():
     db.execute(SCHEMA)
     live["rows"] = db.execute("SELECT COUNT(*) FROM samples").fetchone()[0]
     threading.Thread(target=logger, args=(db,), daemon=True).start()
-    server = Server((cfg.get("bind", ""), int(cfg.get("port", 80))), Handler)
+    server = ThreadingHTTPServer((cfg.get("bind", ""), int(cfg.get("port", 80))), Handler)
+    server.daemon_threads = True
     log(f"pps-analyzer on {cfg.get('bind') or '*'}:{cfg.get('port', 80)}, db {DB_PATH}, link {cfg['connection']}")
     server.serve_forever()
 

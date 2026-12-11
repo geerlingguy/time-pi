@@ -198,8 +198,8 @@ function plot(box, series, x0, x1, gap) {
   if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "No data in this range yet")); return; }
   const {W, H, svg, add} = svgBox(box), L = 70, R = 8, T = 8, B = 22;
   let lo = Math.min(...data.map(p => p[2])), hi = Math.max(...data.map(p => p[3]));
-  if (hi - lo < 4) { lo -= 2; hi += 2; }
-  const step = niceStep(hi - lo, 5);
+  lo = Math.min(lo, -50); hi = Math.max(hi, 50);  // at least ±50 ns
+  const step = niceStep(hi - lo, 4);
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const X = t => L + (t - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   for (let v = lo; v <= hi + step / 2; v += step) {
