@@ -38,6 +38,7 @@ UDP_PORT = 0xBEEF   # analyzer listens and replies on this port
 UDP_MIN = 18        # analyzer expects commands padded with NULs to this length
 BAUDS = (1000000, 500000, 460800, 115200)  # what NetTimeLogic's GUI tries
 POLL = 0.2          # seconds between interrupt flag polls
+SETTLE = 10         # seconds of samples dropped after each (re)connect
 FLUSH = 10          # seconds between DB commits
 CHANNELS = 9        # reference + 8 inputs
 WINDOWS = {"1h": 3600, "6h": 6 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
@@ -282,6 +283,7 @@ def setup(link, chans):
 
 def poll_loop(link, rec, counts):
     nxt = time.monotonic()
+    settled = nxt + SETTLE
     while True:
         for n, last in counts.items():
             if not link.read(tsu(n, REG_IRQ)) & 1:
@@ -293,7 +295,8 @@ def poll_loop(link, rec, counts):
                 with lock:
                     live["missed"][n] += ((count - last) & 0xFFFFFFFF) - 1
             counts[n] = count
-            rec.add(n, s, ns)
+            if time.monotonic() >= settled:
+                rec.add(n, s, ns)
         rec.flush()
         nxt += POLL
         time.sleep(max(0.0, nxt - time.monotonic()))
