@@ -60,7 +60,7 @@ The analyzer timestamps each PPS edge against its own clock, which it synchroniz
 
 If the reference pulse is missing for a second, the inputs aren't stored for that second.
 
-The logger polls each input's timestamp-ready flag 5 times a second, and timestamps rows with the Pi's clock, rounded to the second (the analyzer's own seconds count isn't UTC). Check the Pi's sync with `chronyc tracking`.
+The logger polls each input's timestamp-ready flag 5 times a second, and timestamps rows with the Pi's clock, rounded to the second (the analyzer's own seconds count isn't UTC). At boot, the service waits for chrony to sync the clock first (`chrony-wait.service`), and the first 10 seconds after each connection to the analyzer are dropped, so restarts don't leave stray samples. Check the Pi's sync with `chronyc tracking`.
 
 ## Data
 

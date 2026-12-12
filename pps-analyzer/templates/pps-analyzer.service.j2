@@ -1,7 +1,8 @@
 [Unit]
 Description=NetTimeLogic PPS Analyzer logger and dashboard
-After=network-online.target
-Wants=network-online.target
+# Start once chrony has synced the clock (chrony-wait gives up after a few minutes).
+After=network-online.target chrony-wait.service
+Wants=network-online.target chrony-wait.service
 
 [Service]
 ExecStart=/usr/bin/python3 -I /opt/pps-analyzer/pps_analyzer.py
