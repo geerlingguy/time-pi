@@ -174,7 +174,7 @@ let status = null, history = null, stab = null, range = "24h", dev = "adev", hid
 const SETTINGS = "pps-analyzer-settings";  // per-channel {enabled, name, color}, display only
 let settings = {};
 try { settings = JSON.parse(localStorage.getItem(SETTINGS)) || {}; } catch (e) {}
-function save() { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch (e) {} }
+function saveSettings() { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch (e) {} }
 
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 function el(tag, attrs = {}, ...kids) {
@@ -363,7 +363,7 @@ function setting(i, key, value) {
   const s = settings[i] ??= {};
   value === undefined ? delete s[key] : s[key] = value;
   if (!Object.keys(s).length) delete settings[i];
-  save(); renderAll();
+  saveSettings(); renderAll();
 }
 function renderConfig() {
   $("config").replaceChildren(...status.channels.map(c => {
@@ -379,7 +379,7 @@ function renderConfig() {
       el("td", {class: "num"}, ns(c.delay, false)), el("td", {}, pick));
   }));
 }
-$("reset").addEventListener("click", () => { settings = {}; save(); renderConfig(); renderAll(); });
+$("reset").addEventListener("click", () => { settings = {}; saveSettings(); renderConfig(); renderAll(); });
 
 async function getJSON(url) { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw new Error(r.status); return r.json(); }
 async function loadStatus() {
@@ -418,7 +418,7 @@ $("config-toggle").addEventListener("click", () => {
 // --- downloads ---
 const CHARTS = {offset: ["plot-offset", "legend-offset", () => "Offset from reference"], dev: ["plot-dev", "legend-dev", () => DEV[dev][0]]};
 function stamp() { return new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-"); }
-function save(blob, name) {
+function saveFile(blob, name) {
   const a = el("a", {href: URL.createObjectURL(blob), download: name});
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -468,17 +468,17 @@ function download(key, format) {
   const name = `pps-analyzer-${key === "dev" ? dev : "offset"}-${stamp()}-${range}`;
   if (format === "csv") {
     if (key === "offset") el("a", {href: "/api/csv?range=" + range}).click();
-    else save(new Blob([devCSV()], {type: "text/csv"}), name + ".csv");
+    else saveFile(new Blob([devCSV()], {type: "text/csv"}), name + ".csv");
     return;
   }
   const svg = chartSVG(key);
   if (!svg) return;
-  if (format === "svg") { save(new Blob([svg.text], {type: "image/svg+xml"}), name + ".svg"); return; }
+  if (format === "svg") { saveFile(new Blob([svg.text], {type: "image/svg+xml"}), name + ".svg"); return; }
   const img = new Image();
   img.onload = () => {
     const c = el("canvas", {width: svg.w * 2, height: svg.h * 2}), x = c.getContext("2d");
     x.scale(2, 2); x.drawImage(img, 0, 0);
-    c.toBlob(b => save(b, name + ".png"));
+    c.toBlob(b => saveFile(b, name + ".png"));
   };
   img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg.text)));  // CSP allows data: images only
 }
