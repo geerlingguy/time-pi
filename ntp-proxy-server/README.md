@@ -5,7 +5,7 @@ A public stratum 2 NTP server on a VPS, synced to the Time Pi over WireGuard. It
 - **Tunnel:** the Time Pi connects *out* to the VPS, so nothing needs to be opened on the Pi's network. Each side generates its own WireGuard private key, which never leaves that host.
 - **Pi isolation:** the Pi only accepts NTP over the tunnel, and never routes the VPS into its LAN.
 - **Refid:** clients see the private tunnel address as the server's refid, not the Pi's public IP.
-- **Sources:** chrony on the VPS prefers the Time Pi. It also follows Cloudflare and NIST, which flag a bad path and take over if the tunnel goes down.
+- **Sources:** chrony on the VPS prefers the Time Pi. It also follows Cloudflare and NIST, which flag a bad path and take over if the tunnel goes down. `maxdelay 0.05` ignores Time Pi samples over a slow backup link, and `maxdistance 0.03` drops the Time Pi once its last good sample gets too old (about 5 hours), so chrony switches to the public servers instead of coasting.
 - **Hardening:** [`geerlingguy.security`](https://github.com/geerlingguy/ansible-role-security) and [`geerlingguy.firewall`](https://github.com/geerlingguy/ansible-role-firewall) lock down the VPS. The only open ports are SSH, NTP and WireGuard (plus 80 and 4460 for NTS), and NTP is rate limited.
 - **NTS:** clients can authenticate the server with [NTS](https://www.rfc-editor.org/rfc/rfc8915.html), using a Let's Encrypt certificate from [`geerlingguy.certbot`](https://github.com/geerlingguy/ansible-role-certbot). A certbot deploy hook copies each renewed certificate to chrony and restarts it, since chrony only loads certificates at startup. Set `nts_enabled: false` to skip it.
 
