@@ -8,6 +8,8 @@ server time-a-g.nist.gov iburst
 server time-a-wwv.nist.gov iburst
 server time-a-b.nist.gov iburst
 server time.apple.com iburst
+# Drops a source once its error estimate passes 30 ms, e.g. a Time Pi gone stale in an outage.
+maxdistance 0.03
 
 driftfile /var/lib/chrony/chrony.drift
 makestep 1 3
