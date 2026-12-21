@@ -27,7 +27,6 @@ from urllib.parse import urlsplit
 BIND = os.environ.get("DASH_BIND", "")
 PORT = int(os.environ.get("DASH_PORT", "80"))
 TITLE = os.environ.get("DASH_TITLE", os.uname().nodename)
-SUBTITLE = os.environ.get("DASH_SUBTITLE", "Stratum 1 NTP server, disciplined by GNSS")
 RETENTION_DAYS = int(os.environ.get("DASH_RETENTION", "90"))
 GPSD = ("127.0.0.1", int(os.environ.get("DASH_GPSD_PORT", "2947")))
 DB_PATH = os.environ.get("DASH_DB", os.path.join(os.environ.get("STATE_DIRECTORY", "."), "time-status.db"))
@@ -670,7 +669,7 @@ def csp_hash(page, tag):
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "index.html"), encoding="utf-8") as f:
-        page = f.read().replace("__TITLE__", html.escape(TITLE)).replace("__SUBTITLE__", html.escape(SUBTITLE))
+        page = f.read().replace("__TITLE__", html.escape(TITLE))
     # Hash before adding info.html, so the CSP never allows scripts or styles from it.
     state["csp"] = (f"default-src 'none'; script-src {csp_hash(page, 'script')}; style-src {csp_hash(page, 'style')}; "
                     "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

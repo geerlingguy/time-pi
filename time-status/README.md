@@ -46,7 +46,7 @@ Environment variables (set in the systemd unit):
   - `DASH_BIND`: listen address (default all; use `127.0.0.1` behind a local reverse proxy)
   - `DASH_PORT`: HTTP port (default `80`)
   - `DASH_GPSD_PORT`: gpsd port on localhost (default `2947`)
-  - `DASH_TITLE` / `DASH_SUBTITLE`: page heading and tagline
+  - `DASH_TITLE`: page heading
   - `DASH_RETENTION`: days of history to keep (default `90`)
   - `DASH_GALMON_URL`: Galmon JSON to poll for constellation time offsets (default `https://galmon.eu/svs.json`; set to an empty string to disable)
   - `DASH_CIRT_URL`: BIPM directory to check for new Circular T issues (default `https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/`; set to an empty string to disable)

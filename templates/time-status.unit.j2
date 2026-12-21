@@ -7,7 +7,6 @@ Wants=network-online.target
 ExecStart=/usr/bin/python3 -I /opt/time-status/time_status.py
 Environment=DASH_PORT={{ time_status_port }}
 Environment="DASH_TITLE={{ time_status_title }}"
-Environment="DASH_SUBTITLE={{ time_status_subtitle }}"
 Restart=on-failure
 RestartSec=5
 
