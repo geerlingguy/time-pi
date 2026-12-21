@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>__TITLE__ · time status</title>
-<meta name="description" content="__SUBTITLE__">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3Cpath d='M8 4v4l3 2' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -41,7 +40,6 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; }
-header .sub { margin: .1rem 0 0; }
 .pill { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); border-radius: 99px; padding: .25rem .8rem; white-space: nowrap; }
 .dot { width: .65rem; height: .65rem; border-radius: 50%; background: var(--none); flex: none; }
 .ok .dot, .dot.ok { background: var(--ok); }
@@ -117,10 +115,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
 <body>
 <main>
   <header>
-    <div>
-      <h1>__TITLE__</h1>
-      <p class="sub">__SUBTITLE__</p>
-    </div>
+    <h1>__TITLE__</h1>
     <div id="status" class="pill"><span class="dot"></span><span id="status-text">Connecting…</span></div>
   </header>
 
