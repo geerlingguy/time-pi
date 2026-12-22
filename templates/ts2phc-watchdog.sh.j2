@@ -2,13 +2,51 @@
 # {{ ansible_managed }}
 # Restart ts2phc if it is running but has not reported a PHC offset recently.
 # (A NIC reset / link renegotiation cancels its extts request and it never re-arms.)
+#
+# If restarts haven't helped for RESET_AFTER seconds, and the kernel is also logging
+# Tx timestamp timeouts, the NIC has stopped raising its timestamp interrupt (used for
+# both PPS input and PTP Tx timestamps). Only a NIC reset clears that. Needing both
+# signs means a GPS outage alone never takes the network down.
 MAX_AGE={{ ts2phc_watchdog_max_age }}
-systemctl is-active --quiet ts2phc || exit 0
+RESET_AFTER={{ ts2phc_watchdog_reset_after | default(300) }}  # 0 = never reset the NIC
+RESET_COOLDOWN={{ ts2phc_watchdog_reset_cooldown | default(3600) }}
+IFACE={{ ptp4l_ptp_iface }}
+DOWN_FILE=/run/ts2phc-watchdog.down    # uptime when offsets were first found missing
+RESET_FILE=/run/ts2phc-watchdog.reset  # uptime of the last NIC reset
+
+if ! systemctl is-active --quiet ts2phc; then
+  rm -f "$DOWN_FILE"
+  exit 0
+fi
 now=$(date +%s)
 started=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value ts2phc)" +%s 2>/dev/null || echo 0)
 [ $((now - started)) -lt "$MAX_AGE" ] && exit 0   # just (re)started; give it time to lock
 last=$(journalctl -u ts2phc -o short-unix -n 200 --no-pager 2>/dev/null | grep ' offset ' | tail -1 | cut -d. -f1)
-if [ -z "$last" ] || [ $((now - last)) -gt "$MAX_AGE" ]; then
-  logger -t ts2phc-watchdog "no PHC offset logged for >${MAX_AGE}s (NIC reset?) - restarting ts2phc"
-  systemctl restart ts2phc
+if [ -n "$last" ] && [ $((now - last)) -le "$MAX_AGE" ]; then
+  rm -f "$DOWN_FILE"
+  exit 0
 fi
+
+# Uptime, not wall time, so a clock step can't trigger an early reset.
+read -r uptime _ < /proc/uptime
+uptime=${uptime%.*}
+[ -s "$DOWN_FILE" ] || echo "$uptime" > "$DOWN_FILE"
+down_for=$((uptime - $(cat "$DOWN_FILE")))
+last_reset=$(cat "$RESET_FILE" 2>/dev/null)
+
+if [ "$RESET_AFTER" -gt 0 ] && [ "$down_for" -ge "$RESET_AFTER" ] \
+    && { [ -z "$last_reset" ] || [ $((uptime - last_reset)) -ge "$RESET_COOLDOWN" ]; } \
+    && journalctl -k --since "-2min" --no-pager 2>/dev/null | grep -q "$IFACE: Tx timestamp timeout"; then
+  logger -t ts2phc-watchdog "no PHC offset for ${down_for}s despite restarts, and $IFACE Tx timestamps are timing out - resetting $IFACE"
+  echo "$uptime" > "$RESET_FILE"
+  ip link set "$IFACE" down
+  sleep 3
+  ip link set "$IFACE" up
+  sleep 10
+  systemctl restart ts2phc
+  systemctl try-restart ptp4l
+  exit 0
+fi
+
+logger -t ts2phc-watchdog "no PHC offset logged for >${MAX_AGE}s (NIC reset?) - restarting ts2phc"
+systemctl restart ts2phc
