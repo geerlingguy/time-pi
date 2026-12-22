@@ -63,6 +63,7 @@ header p { margin: .1rem 0 0; }
 .plot svg { display: block; overflow: visible; touch-action: pan-y; }
 .plot .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
 .axis { fill: var(--muted); font: 11px var(--mono); }
+.axis.spike { fill: var(--ink); stroke: var(--bg); stroke-width: 3px; paint-order: stroke; }
 .axis.sup { font: 12px Helvetica, Arial, sans-serif; }
 .tip { position: absolute; top: 0; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: .3rem .5rem; font-size: .8rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; z-index: 2; }
 .tip b { font-family: var(--mono); }
@@ -211,13 +212,20 @@ function showTip(tip, cross, tx, W, kids) {
 }
 function niceStep(span, n) { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map(f => f * p).find(s => s >= raw); }
 
+// Range of a series to fit on the axis. A few points (2%, at least 1) much farther from the median than the rest don't count.
+function axisRange(pts) {
+  const sorted = a => a.sort((x, y) => x - y), med = sorted(pts.map(p => p[1]))[pts.length >> 1];
+  const away = sorted(pts.map(p => Math.max(p[3] - med, med - p[2]))).reverse(), n = away.length;
+  const cut = n < 10 ? Infinity : Math.max(50, 3 * away[Math.max(1, Math.floor(n * 0.02))]);
+  return [Math.min(med, ...pts.map(p => p[2]).filter(v => v >= med - cut)), Math.max(med, ...pts.map(p => p[3]).filter(v => v <= med + cut))];
+}
 // Time series of [t, mean, min, max] in ns.
 function plot(box, series, x0, x1, gap) {
   const data = series.flatMap(s => s.pts);
   if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "No data in this range yet")); return; }
   const {W, H, svg, add} = svgBox(box), L = 70, R = 8, T = 8, B = 22;
-  let lo = Math.min(...data.map(p => p[2])), hi = Math.max(...data.map(p => p[3]));
-  lo = Math.min(lo, -50); hi = Math.max(hi, 50);  // at least ±50 ns
+  const ranges = series.filter(s => s.pts.length).map(s => axisRange(s.pts));
+  let lo = Math.min(-50, ...ranges.map(r => r[0])), hi = Math.max(50, ...ranges.map(r => r[1]));  // at least ±50 ns
   const step = niceStep(hi - lo, 4);
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const X = t => L + (t - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
@@ -231,11 +239,33 @@ function plot(box, series, x0, x1, gap) {
     add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === ticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
   }
   const segments = pts => { const out = []; let cur = []; for (const p of pts) { if (cur.length && p[0] - cur[cur.length - 1][0] > gap) { out.push(cur); cur = []; } cur.push(p); } if (cur.length) out.push(cur); return out; };
+  const clip = add("clipPath", {id: box.id + "-clip"}), area = document.createElementNS(svg.namespaceURI, "rect");
+  for (const [k, v] of Object.entries({x: L, y: T - 1, width: W - L, height: H - T - B + 2})) area.setAttribute(k, v);
+  clip.append(area);
+  const inPlot = {"clip-path": `url(#${box.id}-clip)`};
   for (const s of series) for (const seg of segments(s.pts)) {
     const c = color(s.i);
-    if (seg.some(p => p[2] !== p[3])) add("polygon", {fill: c, "fill-opacity": .15, points: [...seg.map(p => `${X(p[0]).toFixed(1)},${Y(p[3]).toFixed(1)}`), ...seg.slice().reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`)].join(" ")});
-    if (seg.length === 1) add("circle", {cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: c});
-    else add("path", {d: seg.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: c, "stroke-width": 1.75, "stroke-linejoin": "round"});
+    if (seg.some(p => p[2] !== p[3])) add("polygon", {...inPlot, fill: c, "fill-opacity": .15, points: [...seg.map(p => `${X(p[0]).toFixed(1)},${Y(p[3]).toFixed(1)}`), ...seg.slice().reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`)].join(" ")});
+    if (seg.length === 1) add("circle", {...inPlot, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: c});
+    else add("path", {...inPlot, d: seg.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: c, "stroke-width": 1.75, "stroke-linejoin": "round"});
+  }
+  // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one.
+  for (const [dir, edge, col] of [[1, hi, 3], [-1, lo, 2]]) {
+    const spikes = [];
+    const over = series.flatMap(s => s.pts.map(p => [X(p[0]), p[col], s.i])).filter(([, v]) => dir * (v - edge) > 0).sort((a, b) => a[0] - b[0]);
+    for (const o of over) {
+      const last = spikes[spikes.length - 1];
+      if (!last || o[0] - last.end > 12) spikes.push({end: o[0], peak: o});
+      else { last.end = o[0]; if (dir * (o[1] - last.peak[1]) > 0) last.peak = o; }
+    }
+    let labelEnd = -Infinity;
+    for (const {peak: [x, v, i]} of spikes) {
+      const y = Y(edge), text = ns(v), w = text.length * 7 + 8, left = x + w > W - R;
+      add("path", {d: `M${x},${y}l-5,${dir * 8}h10z`, fill: color(i)});
+      if ((left ? x - w : x) < labelEnd) continue;  // no room; the tooltip still has it
+      add("text", {x: x + (left ? -8 : 8), y: y + (dir > 0 ? 10 : -2), "text-anchor": left ? "end" : "start", class: "axis spike"}, text);
+      labelEnd = left ? x : x + w;
+    }
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"}), tip = el("div", {class: "tip"});
   box.replaceChildren(svg, tip);
@@ -445,9 +475,10 @@ function chartSVG(key) {  // standalone copy of a chart, with title and legend, 
   for (const n of [...src.cloneNode(true).childNodes]) {
     if (n.getAttribute?.("visibility") === "hidden") continue;  // hover crosshair
     if (n.tagName === "text") {
-      const sup = n.classList.contains("sup");
+      const sup = n.classList.contains("sup"), spike = n.classList.contains("spike");
       n.removeAttribute("class");
-      n.setAttribute("fill", muted);
+      n.setAttribute("fill", spike ? ink : muted);
+      if (spike) for (const [k, v] of Object.entries({stroke: cssVar("--bg"), "stroke-width": 3, "paint-order": "stroke"})) n.setAttribute(k, v);
       n.setAttribute("font-size", sup ? 12 : 11);
       n.setAttribute("font-family", sup ? font : "Menlo, Consolas, monospace");
     }
