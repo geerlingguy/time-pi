@@ -79,6 +79,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .plot svg { display: block; overflow: visible; }
 .plot .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
 .axis { fill: var(--muted); font: 11px var(--mono); }
+.axis.spike { fill: var(--ink); stroke: var(--bg); stroke-width: 3px; paint-order: stroke; }
 .axis.sup { font: 12px Helvetica, Arial, sans-serif; }
 .tip { position: absolute; top: 0; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: .3rem .5rem; font-size: .8rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; z-index: 2; }
 [data-tip] { cursor: help; }
@@ -407,10 +408,19 @@ function renderFooter(s) {
 
 // --- charts ---
 function niceCeil(x) { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(n => f <= n)) * p; }
+// Largest value to fit on the axis. A few points per series (2%, at least 1) far above the rest don't count.
+function axisMax(series) {
+  let max = 0;
+  for (const s of series) {
+    const peaks = s.pts.map(p => Math.max(...p.slice(1).filter(v => v != null).map(Math.abs))).filter(isFinite).sort((a, b) => b - a);
+    const n = peaks.length, typical = n >= 10 ? peaks[Math.max(1, Math.floor(n * 0.02))] : 0;
+    max = Math.max(max, (typical ? peaks.find(v => v <= 3 * typical) : peaks[0]) ?? 0);
+  }
+  return max;
+}
 function plot(box, series, x0, x1) {
   const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = 58, Rt = 6, T = 6, B = 20;
-  let max = 0;
-  for (const s of series) for (const p of s.pts) for (let i = 1; i < p.length; i++) if (p[i] != null) max = Math.max(max, Math.abs(p[i]));
+  const max = axisMax(series);
   if (!max) { box.replaceChildren(el("div", {class: "empty"}, "No data yet")); return; }
   const [m, unit] = unitFor(max), top = niceCeil(max * m) / m;
   const X = t => L + (t - x0) / (x1 - x0) * (W - L - Rt), Y = v => T + (top - v) / (2 * top) * (H - T - B);
@@ -428,12 +438,35 @@ function plot(box, series, x0, x1) {
     add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === ticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
   }
   const segments = s => { const out = []; let cur = []; for (const p of s.pts) { if (cur.length && p[0] - cur[cur.length - 1][0] > s.gap) { out.push(cur); cur = []; } cur.push(p); } if (cur.length) out.push(cur); return out; };
+  const clip = add("clipPath", {id: box.id + "-clip"}), area = document.createElementNS(ns, "rect");
+  for (const [k, v] of Object.entries({x: L, y: T - 1, width: W - L, height: H - T - B + 2})) area.setAttribute(k, v);
+  clip.append(area);
+  const inPlot = {"clip-path": `url(#${box.id}-clip)`};
   for (const s of series) {
     const color = cssVar(s.color);
     for (const seg of segments(s)) {
-      if (s.band) add("polygon", {fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
-      if (seg.length === 1) add("circle", {cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      if (s.band) add("polygon", {...inPlot, fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
+      if (seg.length === 1) add("circle", {...inPlot, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
+      else add("path", {...inPlot, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+    }
+  }
+  // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one.
+  for (const dir of [1, -1]) {
+    const spikes = [];
+    const over = series.flatMap(s => s.pts.map(p => [X(p[0]), dir * Math.max(...p.slice(1).filter(v => v != null).map(v => dir * v)), s.color]))
+      .filter(([, v]) => dir * v > top).sort((a, b) => a[0] - b[0]);
+    for (const o of over) {
+      const last = spikes[spikes.length - 1];
+      if (!last || o[0] - last.end > 12) spikes.push({end: o[0], peak: o});
+      else { last.end = o[0]; if (dir * o[1] > dir * last.peak[1]) last.peak = o; }
+    }
+    let labelEnd = -Infinity;
+    for (const {peak: [x, v, color]} of spikes) {
+      const y = Y(dir * top), text = si(v, true), w = text.length * 7 + 8, left = x + w > W - Rt;
+      add("path", {d: `M${x},${y}l-5,${dir * 8}h10z`, fill: cssVar(color)});
+      if ((left ? x - w : x) < labelEnd) continue;  // no room; the tooltip still has it
+      add("text", {x: x + (left ? -8 : 8), y: y + (dir > 0 ? 10 : -2), "text-anchor": left ? "end" : "start", class: "axis spike"}, text);
+      labelEnd = left ? x : x + w;
     }
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
