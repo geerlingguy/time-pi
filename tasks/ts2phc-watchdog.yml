@@ -2,6 +2,7 @@
 # ts2phc never re-arms its PPS (extts) request after a NIC reset or link flap:
 # it sits in poll() forever while the PHC free-runs. This timer restarts it
 # when no offset has been logged recently. Requires ts2phc_logging_level >= 6.
+# If that doesn't help for a while and Tx timestamps are failing too, it resets the NIC.
 - name: Copy ts2phc watchdog script into place.
   ansible.builtin.template:
     src: ts2phc-watchdog.sh.j2
